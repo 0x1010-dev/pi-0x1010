@@ -1,5 +1,4 @@
 import { StringEnum } from "@earendil-works/pi-ai";
-import { isAbsolute, relative, resolve } from "node:path";
 import { Type } from "typebox";
 import { CONFIRM_PREVIEW_CHARS } from "../constants.ts";
 import { clip } from "../format.ts";
@@ -22,20 +21,14 @@ import {
 import { findSecret, secretError } from "../validate.ts";
 import { callRow, splitListArgs, text, textRow } from "./shared.ts";
 
-/** Project-relative paths; missing paths are useful too, but paths outside the project are not. */
-export function normalizeMemoryFiles(files: string[], root: string): string[] {
+/** Related paths: project-relative or absolute (e.g. host config files outside the repo). Missing paths are useful too. */
+export function normalizeMemoryFiles(files: string[]): string[] {
 	const paths = new Set<string>();
 	for (const file of files) {
 		const clean = file.trim();
-		if (!clean) {
-			continue;
+		if (clean) {
+			paths.add(clean);
 		}
-
-		const path = relative(root, resolve(root, clean));
-		if (path === ".." || path.startsWith("../") || isAbsolute(path)) {
-			throw new Error(`Related path is outside this project: ${file}`);
-		}
-		paths.add(path || ".");
 	}
 	return [...paths];
 }
@@ -80,7 +73,8 @@ export function registerMemorySave(rt: Runtime): void {
 			),
 			files: Type.Optional(
 				Type.Array(Type.String(), {
-					description: "Related project-relative files or directories.",
+					description:
+						"Related files or directories, project-relative or absolute (e.g. host config outside the repo).",
 				}),
 			),
 			scope: Type.Optional(
@@ -232,8 +226,7 @@ export function registerMemorySave(rt: Runtime): void {
 					"Related files are project-relative; omit files for global memories.",
 				);
 			}
-			const files =
-				args.files && project ? normalizeMemoryFiles(args.files, project.root) : undefined;
+			const files = args.files ? normalizeMemoryFiles(args.files) : undefined;
 			const commit = !globalTarget && project ? headCommit(project.root) : undefined;
 			const loaded = loadNotebook({
 				project,

@@ -3,16 +3,15 @@ import { test } from "node:test";
 import { normalizeMemoryFiles } from "./tools/memory-save.ts";
 import { parseQuery } from "./tools/memory-search.ts";
 
-test("related paths normalize, deduplicate and need not exist", () => {
+test("related paths normalize, deduplicate, need not exist, and may point outside the project", () => {
 	assert.deepEqual(
-		normalizeMemoryFiles(
-			["/repo/src/a.ts", "./src/b.ts", " ", "src/a.ts", "src/missing.ts"],
-			"/repo",
-		),
-		["src/a.ts", "src/b.ts", "src/missing.ts"],
+		normalizeMemoryFiles(["src/a.ts", "./src/b.ts", " ", "src/a.ts", "src/missing.ts"]),
+		["src/a.ts", "./src/b.ts", "src/missing.ts"],
 	);
-	assert.throws(() => normalizeMemoryFiles(["../outside"], "/repo"), /outside this project/);
-	assert.throws(() => normalizeMemoryFiles(["/private/file"], "/repo"), /outside this project/);
+	assert.deepEqual(
+		normalizeMemoryFiles(["/opt/services/data/models/models.ini", "../outside", "src/a.ts"]),
+		["/opt/services/data/models/models.ini", "../outside", "src/a.ts"],
+	);
 });
 
 test("query parsing", () => {

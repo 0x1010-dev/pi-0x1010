@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
+import { isAbsolute, relative, resolve } from "node:path";
 
 function git(cwd: string, args: string[]): string | undefined {
 	try {
@@ -19,7 +20,7 @@ export function headCommit(cwd: string): string | undefined {
 
 /** How far the code has moved since a memory was saved, or undefined if unchanged. */
 export function staleness(cwd: string, commit: string, files: string[] = []): string | undefined {
-	const checks = stalenessChecks(commit, files);
+	const checks = stalenessChecks(cwd, commit, files);
 	let step = checks.next();
 	while (!step.done) {
 		step = checks.next(git(cwd, step.value));
@@ -47,7 +48,7 @@ export function createStalenessChecker(cwd: string, signal?: AbortSignal) {
 		return result;
 	};
 	return async (commit: string, files: string[] = []): Promise<string | undefined> => {
-		const checks = stalenessChecks(commit, files);
+		const checks = stalenessChecks(cwd, commit, files);
 		let step = checks.next();
 		while (!step.done) {
 			if (signal?.aborted) {
@@ -60,12 +61,17 @@ export function createStalenessChecker(cwd: string, signal?: AbortSignal) {
 }
 
 function* stalenessChecks(
+	cwd: string,
 	commit: string,
-	files: string[],
+	rawFiles: string[],
 ): Generator<string[], string | undefined, string | undefined> {
 	if ((yield ["cat-file", "-e", `${commit}^{commit}`]) === undefined) {
 		return `Saved at ${commit}, which is not in this history. Verify before relying on it.`;
 	}
+	// Only paths inside the repo can be checked with git; absolute paths outside it are skipped.
+	const files = rawFiles
+		.map((file) => relative(cwd, resolve(cwd, file)))
+		.filter((file) => file !== ".." && !file.startsWith("../") && !isAbsolute(file));
 	if (files.length) {
 		// Compares with the working tree, so uncommitted edits count too.
 		const diff = yield ["diff", "--name-only", commit, "--", ...files];

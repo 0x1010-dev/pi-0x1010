@@ -41,6 +41,15 @@ test("staleness tracks described files and commit distance", () => {
 	assert.match(staleness(dir, "deadbeef")!, /not in this history/);
 });
 
+test("staleness skips files outside the repo instead of failing the check", () => {
+	const dir = repo();
+	const c = headCommit(dir)!;
+	writeFileSync(join(dir, "a.ts"), "changed");
+	assert.equal(staleness(dir, c, ["/opt/services/data/models/models.ini"]), undefined);
+	assert.match(staleness(dir, c, ["/opt/whatever", "a.ts"])!, /May be outdated: a\.ts changed/);
+	assert.equal(staleness(dir, c, ["../outside"]), undefined);
+});
+
 test("asynchronous freshness matches synchronous checks and caches only within one view", async (t) => {
 	const dir = repo();
 	t.after(() => rmSync(dir, { recursive: true }));
