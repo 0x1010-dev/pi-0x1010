@@ -93,12 +93,19 @@ export function registerPromptEvents({ pi, session }: Runtime): void {
 		if (session.snapshot && notebookChanged) {
 			session.handoffShown = false;
 		}
-		if (!session.snapshot || session.cfg.refreshSection === "turn" || notebookChanged) {
+		if (
+			!session.snapshot ||
+			(!session.sectionsFrozen && (session.cfg.refreshSection === "turn" || notebookChanged))
+		) {
 			if (located.scope && loaded.local) {
 				refreshIndex(located.scope, loaded.local);
 			}
 			refreshIndex(located.global, loaded.everywhere);
 			session.snapshot = buildSnapshot(located, session.cfg, loaded);
+			session.snapshotFingerprint = fingerprint;
+		} else if (notebookChanged) {
+			// Frozen session: acknowledge the content change without rebuilding, so
+			// section bytes stay stable and the resume note is not re-triggered later.
 			session.snapshotFingerprint = fingerprint;
 		}
 		const promptOptions = event.systemPromptOptions;

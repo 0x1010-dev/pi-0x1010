@@ -22,6 +22,8 @@ export interface InjectInput {
 		conventions: string[];
 		diagnostics?: MemoryDiagnostic[];
 	};
+	/** Frozen sessions carry a staleness note so the model trusts memory_search over the index. */
+	frozen?: boolean;
 }
 
 const PROJECT_HEADER = [
@@ -118,6 +120,11 @@ export function buildSection(input: InjectInput): string {
 	}
 	if (scope) {
 		lines.push('Read the full current handoff with memory_search "handoff" when resuming.');
+	}
+	if (scope && input.frozen) {
+		lines.push(
+			"The memory index below is frozen for this session; memory_search reports the current notebook state.",
+		);
 	}
 	if (scope?.mode === "local") {
 		const conventions = input.snapshot?.conventions ?? readManaged(scope.agentsFile);

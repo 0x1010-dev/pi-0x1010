@@ -25,6 +25,12 @@ export interface NotebookConfig {
 	guard: boolean;
 	/** Cache the injected section until notebook content changes, or rebuild every turn. */
 	refreshSection: "session" | "turn";
+	/**
+	 * Keep the injected section byte-stable for the whole session so the system
+	 * prompt prefix survives memory saves; changes apply at the next session or
+	 * compaction. Overrides refreshSection while on.
+	 */
+	freezeSection: boolean;
 	/** Entries matching the user's prompt attached as a hidden note. 0 disables. */
 	autoRecall: number;
 	/** Where the status shows: shared footer status, or a row of its own near the editor. */
@@ -46,6 +52,7 @@ export const DEFAULT_CONFIG: NotebookConfig = {
 	nudgeModel: true,
 	guard: true,
 	refreshSection: "session",
+	freezeSection: true,
 	autoRecall: 3,
 	statusPlacement: "aboveEditor",
 	handoffCompaction: true,
@@ -116,6 +123,9 @@ export function loadConfig(): NotebookConfig {
 		}
 		if (raw.refreshSection === "session" || raw.refreshSection === "turn") {
 			cfg.refreshSection = raw.refreshSection;
+		}
+		if (typeof raw.freezeSection === "boolean") {
+			cfg.freezeSection = raw.freezeSection;
 		}
 		if (typeof raw.autoRecall === "number" && raw.autoRecall >= 0) {
 			cfg.autoRecall = Math.floor(raw.autoRecall);

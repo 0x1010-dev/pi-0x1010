@@ -28,6 +28,11 @@ export class Session {
 	recalled = new Map<string, string>();
 	snapshot: Snapshot | undefined;
 	snapshotFingerprint: string | undefined;
+	/**
+	 * Config-driven (freezeSection): mid-session content changes do not rebuild
+	 * the section, so the system prompt prefix stays stable for prompt caches.
+	 */
+	sectionsFrozen = false;
 	loadWarning = "";
 	/** Managed sections before file writes, keyed by tool call id. */
 	readonly managedWrites = new Map<string, ManagedWriteSnapshot>();
@@ -51,6 +56,7 @@ export class Session {
 	/** Start of a session: reload config and clear all per-session state. */
 	reset(): void {
 		this.cfg = loadConfig();
+		this.sectionsFrozen = this.cfg.freezeSection;
 		this.invalidate();
 		this.recalled = new Map();
 		this.handoffShown = false;
@@ -100,7 +106,11 @@ export class Session {
 	markSaved(): void {
 		this.committed = false;
 		this.pendingNudge = undefined;
-		this.invalidate();
+		// Frozen sessions keep the section bytes stable; the change applies at the
+		// next session or compaction instead of rebuilding the system prompt now.
+		if (!this.sectionsFrozen) {
+			this.invalidate();
+		}
 	}
 
 	/** Returns the highest band newly reached since the last compaction. */

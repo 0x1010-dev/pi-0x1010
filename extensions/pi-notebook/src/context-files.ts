@@ -103,6 +103,7 @@ export function buildSnapshot(
 			budgetTokens: cfg.injectBudgetTokens,
 			globalLimit: cfg.globalIndexLimit,
 			snapshot: loaded,
+			frozen: cfg.freezeSection,
 		}),
 		files,
 	};

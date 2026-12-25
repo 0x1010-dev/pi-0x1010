@@ -26,6 +26,20 @@ test("false disables context reminders", () => {
 	assert.equal(loadBands(false), false);
 });
 
+test("freezeSection defaults on and accepts an explicit opt-out", () => {
+	assert.equal(DEFAULT_CONFIG.freezeSection, true);
+	writeFileSync(
+		join(settingsDir, "settings.json"),
+		JSON.stringify({ notebook: { freezeSection: false } }),
+	);
+	assert.equal(loadConfig().freezeSection, false);
+	writeFileSync(
+		join(settingsDir, "settings.json"),
+		JSON.stringify({ notebook: { freezeSection: "yes" } }),
+	);
+	assert.equal(loadConfig().freezeSection, true);
+});
+
 test("invalid context bands retain defaults", () => {
 	for (const bands of [
 		null,

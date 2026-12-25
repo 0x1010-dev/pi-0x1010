@@ -116,6 +116,25 @@ test("human edits change fingerprints and new snapshots without rewriting memory
 	);
 });
 
+test("frozen sections carry a staleness note only with a project notebook", () => {
+	const { located } = fixture();
+	const input = { ...located, budgetTokens: 1500, globalLimit: 20 };
+	assert.match(
+		buildSection({ ...input, frozen: true }),
+		/The memory index below is frozen for this session; memory_search reports the current notebook state/,
+	);
+	assert.doesNotMatch(buildSection(input), /frozen/);
+	const globalOnly = buildSection({
+		...located,
+		project: undefined,
+		scope: undefined,
+		budgetTokens: 0,
+		globalLimit: 20,
+		frozen: true,
+	});
+	assert.doesNotMatch(globalOnly, /frozen/);
+});
+
 test("global-only prompt guidance forbids saving session progress as global memory", () => {
 	const { located } = fixture();
 	const section = buildSection({

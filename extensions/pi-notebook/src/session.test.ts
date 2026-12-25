@@ -144,3 +144,30 @@ test("compaction resets recalled revisions so dropped memories can return", () =
 	assert.equal(s.recalled.size, 0);
 	assert.equal(s.handoffShown, false);
 });
+
+test("frozen sessions keep the section snapshot across markSaved", () => {
+	const s = session();
+	assert.equal(s.cfg.freezeSection, true);
+	assert.equal(s.sectionsFrozen, true);
+	s.snapshot = { section: "stable", files: [] };
+	s.snapshotFingerprint = "fp";
+	s.markSaved();
+	assert.equal(s.snapshot?.section, "stable");
+	assert.equal(s.pendingNudge, undefined);
+});
+
+test("unfrozen sessions drop the snapshot on markSaved", () => {
+	const s = session();
+	s.cfg.freezeSection = false;
+	s.sectionsFrozen = false;
+	s.snapshot = { section: "stable", files: [] };
+	s.markSaved();
+	assert.equal(s.snapshot, undefined);
+});
+
+test("compaction invalidates the section even when frozen", () => {
+	const s = session();
+	s.snapshot = { section: "stable", files: [] };
+	s.onCompact();
+	assert.equal(s.snapshot, undefined);
+});

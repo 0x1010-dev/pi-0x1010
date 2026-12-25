@@ -11,13 +11,14 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { registerCompactionEvents } from "./events/compaction.ts";
 import { registerContextEvents } from "./events/context.ts";
+import { registerPromptEvents } from "./events/prompt.ts";
 import { registerTurnEvents } from "./events/turns.ts";
 import { registerToolEvents } from "./events/tools.ts";
 import { MANAGED_WARNING } from "./guard.ts";
 import { projectScope } from "./paths.ts";
 import type { Runtime } from "./runtime.ts";
 import { Session } from "./session.ts";
-import { appendManaged, initScope, writeHandoff } from "./store.ts";
+import { appendManaged, initScope, saveEntry, writeHandoff } from "./store.ts";
 
 const root = mkdtempSync(join(tmpdir(), "nb-events-"));
 after(() => rmSync(root, { recursive: true }));
@@ -62,6 +63,7 @@ function harness({ handoff = true, nextSteps = ["Finish"], hasUI = false } = {})
 	};
 	registerCompactionEvents(rt);
 	registerContextEvents(rt);
+	registerPromptEvents(rt);
 	registerTurnEvents(rt);
 	registerToolEvents(rt);
 	let usage: { percent: number | null } | undefined;
@@ -99,6 +101,54 @@ function harness({ handoff = true, nextSteps = ["Finish"], hasUI = false } = {})
 const beforeCompact = {
 	preparation: { firstKeptEntryId: "e42", tokensBefore: 150_000 },
 };
+
+function promptEvent() {
+	return {
+		prompt: "hello there",
+		messageType: "user",
+		systemPromptOptions: { sections: {} as Record<string, string>, contextFiles: [] },
+	};
+}
+
+test("frozen section survives memory saves and refreshes after compaction", async () => {
+	const h = harness();
+	assert.equal(h.session.sectionsFrozen, true);
+	const first = promptEvent();
+	await h.emit("before_agent_start", first);
+	const stable = first.systemPromptOptions.sections.notebook;
+	assert.ok(stable);
+	assert.match(stable, /frozen for this session/);
+
+	saveEntry(h.scope, "Frozen cache knowledge", "Saved mid session.");
+	h.session.markSaved();
+	const second = promptEvent();
+	await h.emit("before_agent_start", second);
+	assert.equal(second.systemPromptOptions.sections.notebook, stable);
+
+	h.session.onCompact();
+	const third = promptEvent();
+	await h.emit("before_agent_start", third);
+	assert.notEqual(third.systemPromptOptions.sections.notebook, stable);
+	assert.match(third.systemPromptOptions.sections.notebook, /Frozen cache knowledge/);
+});
+
+test("unfrozen sessions rebuild the section when the notebook changes", async () => {
+	const h = harness();
+	h.session.cfg.freezeSection = false;
+	h.session.sectionsFrozen = false;
+	const first = promptEvent();
+	await h.emit("before_agent_start", first);
+	const stable = first.systemPromptOptions.sections.notebook;
+	assert.ok(stable);
+	assert.doesNotMatch(stable, /frozen for this session/);
+
+	saveEntry(h.scope, "Live cache knowledge", "Saved mid session.");
+	h.session.markSaved();
+	const second = promptEvent();
+	await h.emit("before_agent_start", second);
+	assert.notEqual(second.systemPromptOptions.sections.notebook, stable);
+	assert.match(second.systemPromptOptions.sections.notebook, /Live cache knowledge/);
+});
 
 test("file-tool results warn only for actual managed section changes", async () => {
 	const h = harness({ hasUI: true });

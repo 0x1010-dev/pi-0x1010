@@ -186,9 +186,11 @@ Automatic excerpts share a 6,000-character budget, put the beginning of each
 memory first, and point to full entries when truncated.
 
 Already delivered versions do not crowd out unseen matches. Updates and human
-edits become eligible again; compaction clears delivery suppression. The prompt
-snapshot stays stable until memory content or managed rules change (or
-`refreshSection` is `turn`); handoff updates do not invalidate its cache. The current
+edits become eligible again; compaction clears delivery suppression. By default
+(`freezeSection: true`) the prompt snapshot is byte-stable for the whole session,
+so memory saves never invalidate the provider's prompt cache; changes apply at the
+next session or compaction, and the index carries a staleness note pointing at
+`memory_search`. Handoff updates never invalidate the snapshot. The current
 handoff is available in the `handoff_update` result, through
 `memory_search "handoff"`, and on resume-like prompts (once per session or
 compaction cycle).
@@ -255,6 +257,7 @@ Under `notebook` in `~/.pi/agent/settings.json`:
   "nudgeModel": true,
   "guard": true,
   "refreshSection": "session",
+  "freezeSection": true,
   "autoRecall": 3,
   "statusPlacement": "aboveEditor",
   "handoffCompaction": true,
@@ -264,7 +267,9 @@ Under `notebook` in `~/.pi/agent/settings.json`:
 ```
 
 `autoRecall: 0` disables automatic memory recall; `contextBands: false` disables the
-context reminders. Thresholds must satisfy `0 < save < handoff < compact <= 100`.
+context reminders. `freezeSection: false` restores rebuild-on-change: the section is
+rebuilt when memory content or managed rules change (or every turn with
+`refreshSection: "turn"`). Thresholds must satisfy `0 < save < handoff < compact <= 100`.
 Replace old `[40, 55, 70]` arrays with the named object above, and `[]` with `false`;
 invalid values, including arrays, fall back to defaults. This does not disable
 `context_compact` or milestone nudges.
