@@ -150,7 +150,8 @@ test("global-only prompt guidance forbids saving session progress as global memo
 	);
 	assert.match(section, /Never save this session's task, progress/);
 	assert.match(section, /New memory saves default to global and require user confirmation/);
-	assert.doesNotMatch(section, /handoff_update|handoff holds unfinished work/);
+	// Session progress goes to the global handoff, never to global memories.
+	assert.match(section, /session progress belongs in the global handoff \(handoff_update\)/);
 });
 
 test("resuming work supplies the handoff without suppressing relevant durable knowledge", async () => {
@@ -173,7 +174,7 @@ test("resuming work supplies the handoff without suppressing relevant durable kn
 			undefined,
 		)
 	).join("\n");
-	assert.match(notes, /Full project handoff/);
+	assert.match(notes, /Full handoff/);
 	assert.match(notes, /canonical dot table/);
 });
 

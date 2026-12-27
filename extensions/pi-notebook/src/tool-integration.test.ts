@@ -195,7 +195,7 @@ test("a discarded handoff tool result does not suppress automatic resume deliver
 	});
 	await h.call("memory_search", { query: "handoff" });
 	const notes = await promptNotes(h.session, locate(h.ctx.cwd), h.ctx.cwd, "Continue this work");
-	assert.match(notes.join("\n"), /Full project handoff:[\s\S]*Resume safely/);
+	assert.match(notes.join("\n"), /Full handoff:[\s\S]*Resume safely/);
 	assert.match(notes.join("\n"), /Finish the migration/);
 	assert.deepEqual(
 		await promptNotes(h.session, locate(h.ctx.cwd), h.ctx.cwd, "Continue this work"),
@@ -505,23 +505,26 @@ test("new saves outside a project default to confirmed global scope", async () =
 	);
 });
 
-test("project handoff and compaction tools explain global-only limits", async () => {
+test("outside projects, handoff_update writes a global handoff and context_compact can use it", async () => {
 	const h = harness();
 	const cwd = join(root, `no-repo-${++next}`);
 	mkdirSync(cwd, { recursive: true });
 	h.ctx.cwd = cwd;
+	const global = locate(cwd).global;
 
-	await assert.rejects(
-		h.call("handoff_update", {
-			goal: "Continue",
-			status: "Paused",
-			next_steps: ["Resume"],
-		}),
-		/Handoffs are project-scoped.*do not save session progress/,
-	);
-	await assert.rejects(h.call("context_compact", {}), /Compaction needs a project handoff/);
-	const handoff = await h.call("memory_search", { query: "handoff" });
-	assert.match(JSON.stringify(handoff.content), /Handoffs are project-scoped/);
+	await assert.rejects(h.call("context_compact", {}), /No global handoff yet/);
+	await h.call("handoff_update", {
+		goal: "Continue",
+		status: "Paused",
+		next_steps: ["Resume"],
+	});
+	const saved = readHandoff(global);
+	assert.equal(saved?.goal, "Continue");
+	assert.equal(saved?.cwd, cwd);
+	const searched = await h.call("memory_search", { query: "handoff" });
+	assert.match(JSON.stringify(searched.content), /Continue/);
+	const scheduled = await h.call("context_compact", {});
+	assert.match(JSON.stringify(scheduled.content), /Compaction scheduled/);
 });
 
 test("blank input, invalid refs and secrets surface errors without saving", async () => {

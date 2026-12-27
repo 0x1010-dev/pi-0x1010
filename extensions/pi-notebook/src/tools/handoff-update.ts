@@ -10,9 +10,9 @@ export function registerHandoffUpdate(rt: Runtime): void {
 		name: "handoff_update",
 		label: "Notebook",
 		description:
-			"Project notebooks only. Replace the project's handoff with one consistent snapshot of unfinished work at a milestone or wrap-up. Include the current goal, status and all remaining next actions. Clear completed work; do not write a session log. Omitted blockers and notes are cleared, not retained. Never use global memory to store session progress. Read the current handoff first if you need it.",
+			"Replace the handoff with one consistent snapshot of unfinished work at a milestone or wrap-up. Inside a project with a notebook, writes the project handoff; outside any project, writes the single global handoff (recorded with the current directory, so the model knows where the work was last done). Include the current goal, status and all remaining next actions. Clear completed work; do not write a session log. Omitted blockers and notes are cleared, not retained. Never use global memory to store session progress. Read the current handoff first if you need it.",
 		promptSnippet:
-			"handoff_update: update a project handoff; unavailable without a project notebook",
+			"handoff_update: update the project handoff, or the global handoff outside projects",
 		parameters: Type.Object({
 			goal: Type.String({ description: "Current goal, one line." }),
 			status: Type.String({
@@ -34,13 +34,8 @@ export function registerHandoffUpdate(rt: Runtime): void {
 		}),
 		executionMode: "sequential",
 		async execute(_id, args, _signal, _onUpdate, ctx) {
-			const { project, scope } = locate(ctx.cwd);
-			if (!project) {
-				throw new Error(
-					"No project detected. Handoffs are project-scoped; do not save session progress to the global notebook.",
-				);
-			}
-			if (!scope) {
+			const { project, scope, global } = locate(ctx.cwd);
+			if (project && !scope) {
 				throw new Error("No project notebook. Run /nb:init before saving a handoff.");
 			}
 			if (!args.goal.trim() || !args.status.trim()) {
@@ -65,8 +60,9 @@ export function registerHandoffUpdate(rt: Runtime): void {
 				blockers: (args.blockers ?? []).map(oneLine).filter(Boolean),
 				notes: args.notes?.trim() ?? "",
 				updated: new Date().toISOString(),
+				...(!project ? { cwd: ctx.cwd } : {}),
 			};
-			writeHandoff(scope, saved);
+			writeHandoff(scope ?? global, saved);
 			rt.session.markHandoff();
 			rt.refreshStatus(ctx);
 			return {

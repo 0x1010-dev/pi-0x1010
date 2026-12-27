@@ -64,6 +64,9 @@ export function statusLine(theme: Theme, status: StatusInfo): string {
 		parts.push(theme.fg("dim", "not set up"));
 	} else if (hasNotebook) {
 		parts.push(`${theme.fg("muted", "global")} ${summary(theme, status.globalEntries)}`);
+		if (status.handoff?.updated) {
+			parts.push(theme.fg("muted", `handoff updated ${ago(status.handoff.updated)} ago`));
+		}
 	} else {
 		parts.push(theme.fg("dim", "empty"));
 	}

@@ -1,21 +1,23 @@
 import { NUDGE_TYPE } from "../constants.ts";
 import { locate, type Runtime } from "../runtime.ts";
 import { bandText, MILESTONE_NUDGE, NO_HANDOFF_MILESTONE_NUDGE } from "../signals.ts";
+import { readHandoff } from "../store.ts";
 
 export function registerTurnEvents({ pi, session, refreshStatus }: Runtime): void {
 	pi.on("turn_end", async (event, ctx) => {
 		const percent = ctx.getContextUsage()?.percent ?? 0;
 		const milestone = session.endTurn({ contextPercent: percent });
 		const band = session.crossBand(percent);
-		const { scope } = locate(ctx.cwd);
+		const { scope, global } = locate(ctx.cwd);
 		refreshStatus(ctx);
 		const { cfg } = session;
 		if (!cfg.nudgeModel) {
 			return;
 		}
+		// A handoff is usable outside projects too: the global handoff.
+		const handoff = !!scope || !!readHandoff(global);
 		const notes: string[] = [];
 		if (band !== undefined) {
-			const handoff = !!scope;
 			notes.push(
 				bandText(percent, band, {
 					handoff,
@@ -24,7 +26,7 @@ export function registerTurnEvents({ pi, session, refreshStatus }: Runtime): voi
 			);
 		}
 		if (milestone) {
-			notes.push(scope ? MILESTONE_NUDGE : NO_HANDOFF_MILESTONE_NUDGE);
+			notes.push(handoff ? MILESTONE_NUDGE : NO_HANDOFF_MILESTONE_NUDGE);
 		}
 		if (!notes.length) {
 			return;

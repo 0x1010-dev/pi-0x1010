@@ -3,8 +3,13 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
-## Unreleased
+## v0.10.0 — 2026-12-27
 
+- **pi-notebook**: global handoff outside projects. `handoff_update` and
+  `context_compact` work with no project detected, using a single global
+  handoff recorded with its working directory; resume notes, `memory_search
+  "handoff"`, band nudges, and the status line all fall back to it. Project
+  notebooks keep their own handoff and still require `/nb:init`.
 - **pi-notebook**: `context_compact` description now tells the model to
   reconcile its todo list (mark finished work completed or clear it) before
   compacting — todo state persists across compaction while conversation

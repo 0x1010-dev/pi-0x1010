@@ -6,8 +6,8 @@ import { readHandoff, type Handoff } from "../store.ts";
 import { resumeText } from "../signals.ts";
 
 function currentHandoff(ctx: ExtensionContext): Handoff | undefined {
-	const { scope } = locate(ctx.cwd);
-	return scope && readHandoff(scope);
+	const { scope, global } = locate(ctx.cwd);
+	return readHandoff(scope ?? global);
 }
 
 export function registerCompactionEvents({ pi, session }: Runtime): void {
@@ -21,7 +21,7 @@ export function registerCompactionEvents({ pi, session }: Runtime): void {
 			return;
 		}
 		const fresh = session.handoffFresh();
-		const summary = `[pi-notebook] Earlier conversation was replaced by the project handoff${
+		const summary = `[pi-notebook] Earlier conversation was replaced by the handoff${
 			fresh ? "" : " (may be out of date; recent messages follow)"
 		}.\n\n${formatHandoff(handoff)}`;
 		session.handoffCompacted = true;

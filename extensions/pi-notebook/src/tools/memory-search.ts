@@ -78,9 +78,9 @@ export function registerMemorySearch(rt: Runtime): void {
 		name: "memory_search",
 		label: "Notebook",
 		description:
-			'Search current durable knowledge or read the project handoff. Use keywords (including file paths), #tags, refs like "M3 ~M1" for full memories, "*" to browse, or "handoff". Handoffs are project-scoped; the handoff query explains when no project is detected.',
+			'Search current durable knowledge or read the handoff (project handoff inside a project, global handoff outside). Use keywords (including file paths), #tags, refs like "M3 ~M1" for full memories, "*" to browse, or "handoff".',
 		promptSnippet:
-			"memory_search: search or list the notebook, read entries by ref, or read the project handoff",
+			"memory_search: search or list the notebook, read entries by ref, or read the handoff",
 		parameters: Type.Object({
 			query: Type.String({
 				description: 'Keywords, #tags, file paths, refs like "M3 ~M1", "*", or "handoff"',
@@ -102,7 +102,8 @@ export function registerMemorySearch(rt: Runtime): void {
 				refreshIndex(s, loaded);
 				return loaded;
 			});
-			const loadedHandoff = scope ? loadHandoff(scope) : undefined;
+			// Outside projects, the global handoff stands in for a project handoff.
+			const loadedHandoff = loadHandoff(scope ?? global);
 			const diagnostics = diagnosticText([
 				...collections.flatMap((c) => c.diagnostics),
 				...(loadedHandoff?.diagnostics ?? []),
@@ -135,9 +136,12 @@ export function registerMemorySearch(rt: Runtime): void {
 			if (query.mode === "handoff") {
 				let body = scope
 					? "No handoff for this project yet."
-					: "No project detected. Handoffs are project-scoped; the global notebook stores only durable cross-project knowledge.";
+					: "No global handoff yet. Update one with handoff_update.";
 				if (handoff) {
 					body = formatHandoff(handoff);
+					if (!scope && handoff.cwd && handoff.cwd !== ctx.cwd) {
+						body = `${body}\n\nNote: this global handoff was written from ${handoff.cwd}; the current directory is ${ctx.cwd}.`;
+					}
 				}
 				return {
 					content: resultText(body),

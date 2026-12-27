@@ -30,12 +30,12 @@ export async function promptNotes(
 		notes.push(queued);
 	}
 
-	if (scope && !session.handoffShown && looksLikeResume(prompt)) {
-		const handoff = loaded ? loaded.handoff : readHandoff(scope);
+	if (!session.handoffShown && looksLikeResume(prompt)) {
+		const handoff = loaded ? loaded.handoff : readHandoff(scope ?? global);
 		if (handoff) {
 			session.handoffShown = true;
 			notes.push(
-				`[pi-notebook] The prompt looks like resuming work. Full project handoff:\n\n${formatHandoff(handoff)}`,
+				`[pi-notebook] The prompt looks like resuming work. Full handoff${handoff.cwd ? ` (written from ${handoff.cwd})` : ""}:\n\n${formatHandoff(handoff)}`,
 			);
 		}
 	}

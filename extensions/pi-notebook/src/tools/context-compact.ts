@@ -1,5 +1,6 @@
 import { Type } from "typebox";
 import { locate, type Runtime } from "../runtime.ts";
+import { readHandoff } from "../store.ts";
 import { callRow, text, textRow } from "./shared.ts";
 
 export function registerContextCompact(rt: Runtime): void {
@@ -7,9 +8,9 @@ export function registerContextCompact(rt: Runtime): void {
 		name: "context_compact",
 		label: "Notebook",
 		description:
-			"Project notebooks only. Compact the conversation once the project handoff is current. The handoff replaces earlier context, so update it first with handoff_update. Before compacting, also reconcile any todo list: mark finished work completed (or clear the list if all done) — todo state persists across compaction while conversation context does not, so a stale in_progress list would outlive the work it tracked. Compaction runs after this response ends; work resumes from the handoff. Never store session progress in the global notebook.",
+			"Compact the conversation once the handoff is current — the project handoff inside a project with a notebook, the global handoff outside projects. The handoff replaces earlier context, so update it first with handoff_update. Before compacting, also reconcile any todo list: mark finished work completed (or clear the list if all done) — todo state persists across compaction while conversation context does not, so a stale in_progress list would outlive the work it tracked. Compaction runs after this response ends; work resumes from the handoff. Never store session progress in the global notebook.",
 		promptSnippet:
-			"context_compact: after updating the handoff and reconciling the todo list (mark done work completed or clear it); unavailable without a project notebook",
+			"context_compact: after updating the handoff (project or global) and reconciling the todo list (mark done work completed or clear it)",
 		parameters: Type.Object({}),
 		executionMode: "sequential",
 		async execute(_id, _p, _signal, _onUpdate, ctx) {
@@ -18,14 +19,14 @@ export function registerContextCompact(rt: Runtime): void {
 					"handoffCompaction is disabled in notebook settings; enable it to use context_compact.",
 				);
 			}
-			const { project, scope } = locate(ctx.cwd);
-			if (!project) {
-				throw new Error(
-					"No project detected. Compaction needs a project handoff; keep session progress in the conversation, not global memory.",
-				);
-			}
-			if (!scope) {
+			const { project, scope, global } = locate(ctx.cwd);
+			if (project && !scope) {
 				throw new Error("No project notebook. Run /nb:init first.");
+			}
+			if (!project && !readHandoff(global)) {
+				throw new Error(
+					"No global handoff yet. Update it first with handoff_update, then call context_compact.",
+				);
 			}
 			const percent = ctx.getContextUsage()?.percent;
 			if (percent == null) {

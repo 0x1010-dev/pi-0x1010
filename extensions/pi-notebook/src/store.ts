@@ -560,9 +560,12 @@ export interface Handoff {
 	blockers: string[];
 	notes: string;
 	updated: string;
+	/** Directory the handoff was written from (global handoffs only). */
+	cwd?: string;
 }
 
-const HANDOFF_SECTIONS: [keyof Handoff, string][] = [
+// `cwd` is frontmatter-only provenance, never a body section.
+const HANDOFF_SECTIONS: [Exclude<keyof Handoff, "cwd">, string][] = [
 	["goal", "Goal"],
 	["status", "Status"],
 	["nextSteps", "Next actions"],
@@ -574,11 +577,8 @@ export function handoffPath(scope: Scope): string {
 	return join(scope.dir, "handoff.md");
 }
 
-function parseHandoff(scope: Scope): Handoff | undefined {
-	if (!existsSync(handoffPath(scope))) {
-		return undefined;
-	}
-	const { meta, body } = parseFrontmatter(readFileSync(handoffPath(scope), "utf8"));
+function parseHandoffFile(path: string): Handoff {
+	const { meta, body } = parseFrontmatter(readFileSync(path, "utf8"));
 	const handoff: Handoff = {
 		goal: "",
 		status: "",
@@ -587,6 +587,10 @@ function parseHandoff(scope: Scope): Handoff | undefined {
 		notes: "",
 		updated: scalar(meta.updated, "updated"),
 	};
+	const cwd = scalar(meta.cwd, "cwd");
+	if (cwd) {
+		handoff.cwd = cwd;
+	}
 	for (const part of body.split(/^## /m).slice(1)) {
 		const newline = part.indexOf("\n");
 		const title = (newline < 0 ? part : part.slice(0, newline)).trim();
@@ -602,6 +606,13 @@ function parseHandoff(scope: Scope): Handoff | undefined {
 		}
 	}
 	return handoff;
+}
+
+function parseHandoff(scope: Scope): Handoff | undefined {
+	if (!existsSync(handoffPath(scope))) {
+		return undefined;
+	}
+	return parseHandoffFile(handoffPath(scope));
 }
 
 export function loadHandoff(scope: Scope): {
@@ -624,7 +635,7 @@ export function readHandoff(scope: Scope): Handoff | undefined {
 	return loadHandoff(scope).handoff;
 }
 
-export function writeHandoff(scope: Scope, handoff: Handoff): void {
+function renderHandoffSections(handoff: Handoff): string {
 	const sections = ["# Current handoff"];
 	for (const [key, title] of HANDOFF_SECTIONS) {
 		const value = handoff[key];
@@ -636,12 +647,20 @@ export function writeHandoff(scope: Scope, handoff: Handoff): void {
 			sections.push(`## ${title}\n\n${value.trim()}`);
 		}
 	}
+	return sections.join("\n\n");
+}
+
+export function writeHandoff(scope: Scope, handoff: Handoff): void {
 	const path = handoffPath(scope);
 	ensureHandoffIgnore(scope);
 	if (existsSync(path)) {
 		atomicWrite(join(scope.dir, "handoff.previous.md"), readFileSync(path, "utf8"));
 	}
-	atomicWrite(path, renderFrontmatter({ updated: handoff.updated }, sections.join("\n\n")));
+	const meta: Record<string, string> = { updated: handoff.updated };
+	if (handoff.cwd) {
+		meta.cwd = handoff.cwd;
+	}
+	atomicWrite(path, renderFrontmatter(meta, renderHandoffSections(handoff)));
 	refreshIndex(scope);
 }
 

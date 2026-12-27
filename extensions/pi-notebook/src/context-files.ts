@@ -9,7 +9,8 @@ import { loadHandoff, loadMemories, readManaged, revision } from "./store.ts";
 export function loadNotebook({ scope, global }: Located) {
 	const local = scope ? loadMemories(scope) : undefined;
 	const everywhere = loadMemories(global);
-	const handoff = scope ? loadHandoff(scope) : undefined;
+	// Outside projects, the single global handoff is the compaction summary.
+	const handoff = loadHandoff(scope ?? global);
 	return {
 		local,
 		everywhere,
