@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { Type } from "typebox";
 import { entryHead, entryLabel, noteLines, stalenessCheckerFor } from "../format.ts";
 import { formatHandoff } from "../inject.ts";
@@ -141,6 +143,11 @@ export function registerMemorySearch(rt: Runtime): void {
 					body = formatHandoff(handoff);
 					if (!scope && handoff.cwd && handoff.cwd !== ctx.cwd) {
 						body = `${body}\n\nNote: this global handoff was written from ${handoff.cwd}; the current directory is ${ctx.cwd}.`;
+					}
+					// A single global slot overwrites on topic switch; say so when
+					// a superseded handoff is on disk, so it is not silently lost.
+					if (!scope && existsSync(join(global.dir, "handoff.previous.md"))) {
+						body = `${body}\n\nNote: a previous global handoff was superseded and kept as handoff.previous.md.`;
 					}
 				}
 				return {

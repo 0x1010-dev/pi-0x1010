@@ -523,6 +523,13 @@ test("outside projects, handoff_update writes a global handoff and context_compa
 	assert.equal(saved?.cwd, cwd);
 	const searched = await h.call("memory_search", { query: "handoff" });
 	assert.match(JSON.stringify(searched.content), /Continue/);
+	await h.call("handoff_update", {
+		goal: "Next topic",
+		status: "Switched",
+		next_steps: ["Continue"],
+	});
+	const superseded = await h.call("memory_search", { query: "handoff" });
+	assert.match(JSON.stringify(superseded.content), /previous global handoff/);
 	const scheduled = await h.call("context_compact", {});
 	assert.match(JSON.stringify(scheduled.content), /Compaction scheduled/);
 });

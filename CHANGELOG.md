@@ -3,6 +3,16 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
+## v0.11.1 — 2026-12-27
+
+- **pi-notebook**: guard resolves symlinks (nearest existing ancestor) before
+  matching notebook roots, so writes through a link into the notebook block
+  and a link out of it cannot smuggle a write past the guard.
+- **pi-notebook**: command handler tests for `/nb:init`, `/nb:remember`,
+  `/nb:prefs`, `/nb:forget`.
+- **pi-notebook**: `memory_search "handoff"` notes when a previous global
+  handoff was superseded and kept as `handoff.previous.md`.
+
 ## v0.11.0 — 2026-12-27
 
 - **pi-notebook**: `/nb:wrap` and `/nb:curate` replaced by skills

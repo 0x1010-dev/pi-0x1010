@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { MANAGED_END, MANAGED_START } from "./store.ts";
 
 export const FILES_REASON =
@@ -38,6 +38,28 @@ function expand(path: string, home: string): string {
 	return path.startsWith("~/") ? join(home, path.slice(2)) : path;
 }
 
+/**
+ * Symlink-resolved path: resolve the nearest existing ancestor and rejoin the
+ * remaining segments, so a write to a not-yet-created file under a symlinked
+ * directory still resolves through the link.
+ */
+function canonical(path: string): string {
+	let dir = path;
+	const tail: string[] = [];
+	while (true) {
+		try {
+			return join(realpathSync(dir), ...tail.reverse());
+		} catch {
+			const parent = dirname(dir);
+			if (parent === dir) {
+				return path;
+			}
+			tail.push(basename(dir));
+			dir = parent;
+		}
+	}
+}
+
 function inside(path: string, root: string): boolean {
 	const rel = relative(root, path);
 	// `..foo` is a legitimate filename inside root; only `..` / `../` escapes.
@@ -68,15 +90,24 @@ export function guardToolCall(call: GuardInput): GuardVerdict | undefined {
 
 	if (FILE_TOOLS.has(call.toolName) && typeof call.input.path === "string") {
 		const target = resolve(call.cwd, expand(call.input.path, home));
-		if (NOTEBOOK_SEGMENT.test(target) || call.roots.some((root) => inside(target, root))) {
+		const realTarget = canonical(target);
+		// Match on either form: a symlink into the notebook must block, and a
+		// symlink out of the notebook must not smuggle a write past the guard.
+		if (
+			NOTEBOOK_SEGMENT.test(target) ||
+			NOTEBOOK_SEGMENT.test(realTarget) ||
+			call.roots.some((root) => inside(target, root) || inside(realTarget, canonical(root)))
+		) {
 			return block;
 		}
 
-		const agents = call.agentsFiles.find((file) => resolve(file) === target);
+		const agents = call.agentsFiles.find(
+			(file) => resolve(file) === target || canonical(resolve(file)) === realTarget,
+		);
 		if (agents) {
 			return {
 				action: "verify",
-				snapshot: { file: target, block: managedBlock(target) },
+				snapshot: { file: realTarget, block: managedBlock(realTarget) },
 			};
 		}
 	}

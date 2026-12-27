@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -82,4 +82,28 @@ test("verifies the managed AGENTS.md section against the resulting file", (t) =>
 	writeFileSync(file, src);
 	assert.equal(managedWriteChanged(created.snapshot), true);
 	assert.equal(g("read", {}), undefined);
+});
+
+test("symlinks into the notebook root are blocked, and out of it are not smuggled", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "nb-guard-link-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const notebook = join(dir, "nb");
+	const outside = join(dir, "outside");
+	mkdirSync(notebook);
+	mkdirSync(outside);
+	symlinkSync(notebook, join(dir, "link-in"));
+	symlinkSync(outside, join(dir, "link-out"));
+	symlinkSync(outside, join(notebook, "escape"));
+	const g = (toolName: string, input: Record<string, unknown>) =>
+		guardToolCall({
+			toolName,
+			input,
+			cwd: dir,
+			roots: [notebook],
+			agentsFiles: [],
+		});
+	assert.deepEqual(g("write", { path: join(dir, "link-in", "memories", "0001-x.md") }), BLOCK);
+	assert.equal(g("write", { path: join(dir, "link-out", "plain.txt") }), undefined);
+	// Lexically inside the notebook but resolving outside: still blocked.
+	assert.deepEqual(g("write", { path: join(notebook, "escape", "plain.txt") }), BLOCK);
 });
