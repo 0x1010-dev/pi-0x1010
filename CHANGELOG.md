@@ -3,6 +3,14 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
+## v0.11.0 — 2026-12-27
+
+- **pi-notebook**: `/nb:wrap` and `/nb:curate` replaced by skills
+  (`wrap-notebook`, `curate-notebook`), so "wrap up" / "curate the notebook"
+  load the process on demand. Wrap is explicit-request only, so band nudges
+  keep their light handoff-only behavior. Executable commands (`/nb`,
+  `/nb:init`, `/nb:remember`, `/nb:prefs`, `/nb:forget`) unchanged.
+
 ## v0.10.0 — 2026-12-27
 
 - **pi-notebook**: global handoff outside projects. `handoff_update` and

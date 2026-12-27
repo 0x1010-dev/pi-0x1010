@@ -161,10 +161,15 @@ knowledge over deleting it.
 | `/nb:remember <text>` | Add a rule without going through the model |
 | `/nb:prefs` | Edit rules |
 | `/nb:forget M1 [reason]` | Delete memories permanently, after confirmation |
-| `/nb:wrap` | Save worthwhile knowledge and reconcile unfinished work |
-| `/nb:curate` | Check claims, reconcile contradictions, consolidate |
 
 `/nb` loads memories once per opening; reopen it after hand edits to refresh.
+
+Two prompt-driven workflows ship as skills instead of commands, so they load
+only when needed. Say "wrap up" or "curate the notebook" and the model follows
+the skill's process; `/skill:wrap-notebook` and `/skill:curate-notebook` force
+them. Wrap saves durable knowledge and reconciles the handoff at the end of a
+session. Curate browses the whole notebook, verifies claims, merges duplicates,
+and deletes obsolete memories.
 
 ## Settings
 
