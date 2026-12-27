@@ -55,6 +55,24 @@ export function llamaInferenceUrl(serverUrl: string): string {
 	return `${normalizeLlamaServerUrl(serverUrl)}/v1`;
 }
 
+/**
+ * Resolve a URL typed at login: the entry, else the ambient env fallback,
+ * else the default. Returns undefined when the chosen candidate is not a
+ * valid http/https URL, so the caller can re-prompt instead of throwing.
+ */
+export function parseLoginServerUrl(
+	input: string,
+	envFallback: string | undefined,
+	fallback: string,
+): string | undefined {
+	const candidate = input.trim() || envFallback || fallback;
+	try {
+		return normalizeLlamaServerUrl(candidate);
+	} catch {
+		return undefined;
+	}
+}
+
 /** Keep only the caps fields we rely on; drop anything unexpected from the server. */
 export function sanitizeCaps(raw: unknown): LlamaChatTemplateCaps {
 	const caps = (
@@ -115,10 +133,11 @@ export class LlamaClient implements LlamaClientLike {
 	}
 
 	async list(options: { signal?: AbortSignal } = {}): Promise<LlamaCatalogModel[]> {
-		const payload = (await this.request(`/models`, { signal: options.signal })) as {
-			data?: LlamaCatalogModel[];
-		};
-		if (!Array.isArray(payload.data)) {
+		const payload = (await this.request(`/models`, { signal: options.signal })) as
+			{ data?: LlamaCatalogModel[] } | undefined;
+		// A 200 with a non-JSON body (proxy error page) yields undefined here —
+		// same clean error as a malformed catalog, not a TypeError.
+		if (!payload || !Array.isArray(payload.data)) {
 			throw new Error("llama.cpp returned an invalid model catalog");
 		}
 		return payload.data;

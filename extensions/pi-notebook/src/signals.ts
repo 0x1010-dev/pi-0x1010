@@ -14,7 +14,11 @@ export function looksLikeResume(text: string): boolean {
 	return RESUME_RE.test(text);
 }
 
-export const COMMIT_RE = /\bgit\b[^\n|;&]*\bcommit\b/;
+// `git commit` as a command (optionally after && / ; / | / newline, with
+// global options like -C repo), not merely mentioned: `echo "git commit"`
+// and `git log --grep=commit` must not count.
+export const COMMIT_RE =
+	/(?:^|&&|;|\||\n)\s*git(?:\s+(?:--\S+|-C\s+\S+|-[A-Za-z]+(?:=\S+)?))*\s+commit\b/;
 
 export const PREFERENCE_NUDGE =
 	"[pi-notebook] If the user clearly stated a lasting instruction that is not recorded, use memory_save with kind rule. Keep it short; the user confirms it. Otherwise ignore this note.";

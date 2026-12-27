@@ -45,9 +45,12 @@ export function registerRememberCommand(rt: Runtime): void {
 					kind = "convention";
 				}
 			}
-			appendManaged(file, RULE_HEADING[kind], input);
+			const added = appendManaged(file, RULE_HEADING[kind], input);
 			rt.session.invalidate();
-			ctx.ui.notify(`✓ Saved ${kind}: ${oneLine(input)}`, "info");
+			ctx.ui.notify(
+				`${added ? "✓ Saved" : "Already recorded"} ${kind}: ${oneLine(input)}`,
+				"info",
+			);
 			rt.refreshStatus(ctx);
 		},
 	});
@@ -77,10 +80,8 @@ export function registerPrefsCommand(rt: Runtime): void {
 			}
 			const heading = RULE_HEADING[kind];
 			const noun = heading.slice(3);
-			const edited = await ctx.ui.editor(
-				`◆ ${noun}, one per line`,
-				readManaged(file).join("\n"),
-			);
+			const existing = readManaged(file);
+			const edited = await ctx.ui.editor(`◆ ${noun}, one per line`, existing.join("\n"));
 			if (edited === undefined) {
 				return;
 			}
@@ -88,12 +89,21 @@ export function registerPrefsCommand(rt: Runtime): void {
 				.split("\n")
 				.map((l) => l.replace(/^\s*-\s*/, "").trim())
 				.filter(Boolean);
+			if (lines.length === 0 && existing.length === 0) {
+				ctx.ui.notify(`No ${noun.toLowerCase()} to save`, "info");
+				return;
+			}
 			if (rejectSecret(ctx, lines.join("\n"))) {
 				return;
 			}
 			replaceManaged(file, heading, lines);
 			rt.session.invalidate();
-			ctx.ui.notify(`✓ Saved ${lines.length} ${noun.toLowerCase()}`, "info");
+			ctx.ui.notify(
+				lines.length
+					? `✓ Saved ${lines.length} ${noun.toLowerCase()}`
+					: `✓ Cleared all ${noun.toLowerCase()}`,
+				"info",
+			);
 			rt.refreshStatus(ctx);
 		},
 	});

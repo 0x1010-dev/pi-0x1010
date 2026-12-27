@@ -3,7 +3,7 @@ import type { Api, Model, Provider, RefreshModelsContext } from "@earendil-works
 import { isModelType } from "@earendil-works/pi-ai";
 import { stream, streamSimple } from "@earendil-works/pi-ai/compat";
 
-import { LlamaClient, normalizeLlamaServerUrl } from "./client.ts";
+import { LlamaClient, normalizeLlamaServerUrl, parseLoginServerUrl } from "./client.ts";
 import { refreshSelectable } from "./models.ts";
 
 /**
@@ -76,14 +76,23 @@ function createLlamaThinkProvider(): Provider {
 			apiKey: {
 				name: "llama-think server",
 				login: async (interaction) => {
-					const enteredUrl = await interaction.prompt({
-						type: "text",
-						message: "llama-think server URL",
-						placeholder: process.env.LLAMA_BASE_URL ?? DEFAULT_LLAMA_SERVER_URL,
-					});
-					const serverUrl = normalizeLlamaServerUrl(
-						enteredUrl.trim() || process.env.LLAMA_BASE_URL || DEFAULT_LLAMA_SERVER_URL,
-					);
+					let serverUrl: string | undefined;
+					let first = true;
+					while (serverUrl === undefined) {
+						const enteredUrl = await interaction.prompt({
+							type: "text",
+							message: first
+								? "llama-think server URL"
+								: "llama-think server URL (invalid — enter an http/https URL)",
+							placeholder: process.env.LLAMA_BASE_URL ?? DEFAULT_LLAMA_SERVER_URL,
+						});
+						first = false;
+						serverUrl = parseLoginServerUrl(
+							enteredUrl,
+							process.env.LLAMA_BASE_URL,
+							DEFAULT_LLAMA_SERVER_URL,
+						);
+					}
 					const apiKey = (
 						await interaction.prompt({ type: "secret", message: "API key (optional)" })
 					).trim();

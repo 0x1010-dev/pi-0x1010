@@ -133,6 +133,29 @@ test("/nb:remember writes a convention to the project and a preference globally"
 	assert.deepEqual(readManaged(locate(h.ctx.cwd).global.agentsFile), ["answer briefly"]);
 });
 
+test("/nb:remember reports Already recorded on duplicate", async () => {
+	const h = harness();
+	initProject(h);
+	h.selection = "Preference (everywhere)";
+	await h.run("/nb:remember", "answer briefly");
+	await h.run("/nb:remember", "answer briefly");
+	assert.deepEqual(readManaged(locate(h.ctx.cwd).global.agentsFile), ["answer briefly"]);
+	assert.match(h.notes.at(-1)?.message ?? "", /Already recorded/);
+});
+
+test("/nb:prefs clearing all rules notifies Cleared, empty on empty is a no-op", async () => {
+	const h = harness();
+	initProject(h);
+	h.selection = "Preferences (everywhere)";
+	h.editor = "- use pnpm";
+	await h.run("/nb:prefs");
+	assert.deepEqual(readManaged(locate(h.ctx.cwd).global.agentsFile), ["use pnpm"]);
+	h.editor = "";
+	await h.run("/nb:prefs");
+	assert.deepEqual(readManaged(locate(h.ctx.cwd).global.agentsFile), []);
+	assert.match(h.notes.at(-1)?.message ?? "", /Cleared all/);
+});
+
 test("/nb:remember prompts for input when no argument is given", async () => {
 	const h = harness();
 	initProject(h);

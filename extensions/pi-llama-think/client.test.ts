@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 
-import { LlamaClient, llamaInferenceUrl, normalizeLlamaServerUrl, sanitizeCaps } from "./client.ts";
+import {
+	LlamaClient,
+	llamaInferenceUrl,
+	normalizeLlamaServerUrl,
+	parseLoginServerUrl,
+	sanitizeCaps,
+} from "./client.ts";
 
 test("normalizeLlamaServerUrl strips /v1, query, hash and trailing slashes", () => {
 	assert.equal(normalizeLlamaServerUrl("http://host:9931/v1/"), "http://host:9931");
@@ -59,6 +65,25 @@ test("LlamaClient.list rejects malformed catalog", async () => {
 		fakeFetch(() => ({ nope: true })),
 	);
 	await assert.rejects(() => client.list(), /invalid model catalog/);
+});
+
+test("LlamaClient.list rejects non-object payloads (non-JSON 200 body)", async () => {
+	for (const body of ["nope", undefined, null, []] as const) {
+		const client = new LlamaClient(
+			"http://host",
+			undefined,
+			fakeFetch(() => body),
+		);
+		await assert.rejects(() => client.list(), /invalid model catalog/);
+	}
+});
+
+test("parseLoginServerUrl: entry wins, env fallback, default; invalid -> undefined", () => {
+	assert.equal(parseLoginServerUrl("http://x/v1", "http://env", "http://def"), "http://x");
+	assert.equal(parseLoginServerUrl("  ", "http://env", "http://def"), "http://env");
+	assert.equal(parseLoginServerUrl("", undefined, "http://def"), "http://def");
+	assert.equal(parseLoginServerUrl("not a url", undefined, "http://def"), undefined);
+	assert.equal(parseLoginServerUrl("ftp://host", undefined, "http://def"), undefined);
 });
 
 test("LlamaClient.request surfaces server error message", async () => {

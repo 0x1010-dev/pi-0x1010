@@ -41,7 +41,12 @@ test("preference detection requires lasting language", () => {
 test("commit detection", () => {
 	assert.ok(COMMIT_RE.test('git commit -m "x"'));
 	assert.ok(COMMIT_RE.test("git -C repo commit -am wip"));
+	assert.ok(COMMIT_RE.test("cd repo && git commit -m x"));
+	assert.ok(COMMIT_RE.test("git status; git commit"));
 	assert.ok(!COMMIT_RE.test("git status && echo commit"));
+	assert.ok(!COMMIT_RE.test('echo "git commit"'));
+	assert.ok(!COMMIT_RE.test("git log --grep=commit"));
+	assert.ok(!COMMIT_RE.test("git status"));
 });
 
 test("nudges explicitly permit saving nothing and avoid memory quotas", () => {
