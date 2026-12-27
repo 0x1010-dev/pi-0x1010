@@ -14,11 +14,19 @@ import { buildLevelMap, parseEfforts } from "./parse.ts";
  * same llama.cpp router appear under `llama-think/<id>` alongside the built-in's
  * `llama.cpp/<id>`; select the `llama-think` ones for real thinking levels.
  *
- * For each loaded model it parses the chat template's `raise_exception` guard and sets
- * `thinkingLevelMap` to the accepted efforts, using `thinkingFormat: "chat-template"` to
- * emit a per-level `reasoning_effort` in `chat_template_kwargs` (the built-in only sends a
- * boolean `enable_thinking`, i.e. off+medium). `reasoning_effort` uses `omitWhenOff` so
- * `off` never sends a value the template rejects.
+ * For each loaded model it discovers the accepted reasoning efforts — preferring
+ * llama.cpp's `chat_template_caps.reasoning_effort_levels` when present, else parsing the
+ * chat template's `raise_exception` guard (parse.ts) — and sets `thinkingLevelMap` to
+ * those efforts, using `thinkingFormat: "chat-template"` to emit a per-level
+ * `reasoning_effort` in `chat_template_kwargs` (the built-in only sends a boolean
+ * `enable_thinking`, i.e. off+medium).
+ *
+ * Templates with an `enable_thinking` switch keep the verified Qwen behavior:
+ * `reasoning_effort` uses `omitWhenOff` so `off` never sends a rejected value, and
+ * `enable_thinking: false` disables thinking. Always-thinking templates (e.g.
+ * Muse Glimmer: no `enable_thinking`, omitting the effort defaults to `xhigh`) have
+ * no off switch, so `off` maps to the weakest accepted effort instead and the effort kwarg
+ * is always sent.
  *
  * Auth: run `/login llama-think` once (enter the server URL) — this provider cannot read
  * the built-in `llama.cpp` credential. Classifier models are intentionally not provided
@@ -49,9 +57,16 @@ interface LlamaCatalogModel {
 	meta?: { n_ctx?: number; n_ctx_train?: number };
 }
 
+interface LlamaChatTemplateCaps {
+	supports_reasoning_effort?: boolean;
+	supports_preserve_reasoning?: boolean;
+	reasoning_effort_levels?: string[];
+}
+
 interface LlamaProps {
 	models_autoload?: boolean;
 	chat_template?: string;
+	chat_template_caps?: LlamaChatTemplateCaps;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,8 +144,36 @@ class LlamaClient {
 			...(typeof payload.chat_template === "string"
 				? { chat_template: payload.chat_template }
 				: {}),
+			...(payload.chat_template_caps &&
+			typeof payload.chat_template_caps === "object" &&
+			!Array.isArray(payload.chat_template_caps)
+				? {
+						chat_template_caps: sanitizeCaps(payload.chat_template_caps),
+					}
+				: {}),
 		};
 	}
+}
+
+/** Keep only the caps fields we rely on; drop anything unexpected from the server. */
+function sanitizeCaps(raw: unknown): LlamaChatTemplateCaps {
+	const caps = (
+		typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {}
+	) as Record<string, unknown>;
+	const out: LlamaChatTemplateCaps = {};
+	if (typeof caps.supports_reasoning_effort === "boolean") {
+		out.supports_reasoning_effort = caps.supports_reasoning_effort;
+	}
+	if (typeof caps.supports_preserve_reasoning === "boolean") {
+		out.supports_preserve_reasoning = caps.supports_preserve_reasoning;
+	}
+	if (Array.isArray(caps.reasoning_effort_levels)) {
+		const levels = caps.reasoning_effort_levels.filter(
+			(v): v is string => typeof v === "string" && v.trim().length > 0,
+		);
+		if (levels.length > 0) out.reasoning_effort_levels = levels;
+	}
+	return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,9 +247,22 @@ function toPiModel(
 ): Model<Api> {
 	const contextWindow = contextWindowOf(model, cachedContextWindow);
 	const template = props?.chat_template;
-	const hasThinking = template?.includes("enable_thinking") === true;
-	const efforts = hasThinking ? parseEfforts(template) : [];
+	const caps = props?.chat_template_caps;
+	// A template may expose reasoning without `enable_thinking` (always-thinking templates
+	// such as Muse Glimmer only accept `reasoning_effort`); caps, when present, are the
+	// authoritative source for the accepted levels.
+	const hasEnableThinking = template?.includes("enable_thinking") === true;
+	const parsedEfforts = template ? parseEfforts(template) : [];
+	const efforts =
+		caps?.reasoning_effort_levels && caps.reasoning_effort_levels.length > 0
+			? caps.reasoning_effort_levels
+			: parsedEfforts;
+	const hasThinking =
+		hasEnableThinking || caps?.supports_reasoning_effort === true || parsedEfforts.length > 0;
 	const supportsEffort = hasThinking && efforts.length > 0;
+	// No `enable_thinking` switch: omitting the effort falls back to the template default
+	// (xhigh for Glimmer), so `off` must send the weakest effort explicitly.
+	const alwaysThinking = supportsEffort && !hasEnableThinking;
 
 	return {
 		id: model.id,
@@ -215,7 +271,7 @@ function toPiModel(
 		provider: LLAMA_PROVIDER_ID,
 		baseUrl: llamaInferenceUrl(serverUrl),
 		reasoning: hasThinking,
-		...(hasThinking && { thinkingLevelMap: buildLevelMap(efforts) }),
+		...(hasThinking && { thinkingLevelMap: buildLevelMap(efforts, { alwaysThinking }) }),
 		input: model.architecture?.input_modalities?.includes("image")
 			? (["text", "image"] as ("text" | "image")[])
 			: (["text"] as ("text" | "image")[]),
@@ -232,8 +288,15 @@ function toPiModel(
 				supportsEffort && {
 					thinkingFormat: "chat-template",
 					chatTemplateKwargs: {
-						enable_thinking: { $var: "thinking.enabled" },
-						reasoning_effort: { $var: "thinking.effort", omitWhenOff: true },
+						// Only templates that read it get the switch; always-thinking templates
+						// ignore it, and their `off` is handled by the weakest-effort mapping.
+						...(hasEnableThinking && {
+							enable_thinking: { $var: "thinking.enabled" },
+						}),
+						reasoning_effort: {
+							$var: "thinking.effort",
+							...(hasEnableThinking && { omitWhenOff: true }),
+						},
 						preserve_thinking: true,
 					},
 				}),

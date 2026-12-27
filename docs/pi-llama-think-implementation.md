@@ -52,6 +52,19 @@ llama-server; implemented and validated against the live server.
   is a faithful port of the untyped built-in. `stream` needs a single boundary cast
   (`as Provider["stream"]`) because pi-ai's compat `stream` is typed against
   `ProviderStreamOptions` while the `Provider` interface declares `ApiStreamOptions<T>`.
+- **Always-thinking templates (2026-12-26, Muse Glimmer-1.5).** Glimmer's template has
+  no `enable_thinking` at all: `reasoning_effort` is required, guarded by a dict-map
+  membership check (`reasoning_effort_map = {'low': 8, 'medium': 32, 'high': 256,
+  'xhigh': 512}`, default `xhigh`), and only sets a numeric "Reasoning strength" hint.
+  The old detection (`template.includes('enable_thinking')`) therefore reported
+  `reasoning: false` and no levels. Effort discovery now prefers
+  `chat_template_caps.reasoning_effort_levels` (present on the current build:
+  `['low','medium','high','xhigh']`, `reasoning_effort_rejected: ['minimal','max']`) and
+  falls back to parsing the dict-map guard. `off` has no switch here — omitting the effort
+  defaults to `xhigh` — so for templates without `enable_thinking`, `buildLevelMap`
+  maps `off` to the weakest accepted effort and the effort kwarg drops `omitWhenOff`
+  (and `enable_thinking` is not sent). Qwen templates keep the verified behavior above.
+  Still loaded-only: unloaded models expose no template/caps until loaded + refresh.
 
 ## Goal
 
@@ -123,10 +136,11 @@ Same chunk: `thinkingFormat: "chat-template"` builds `chat_template_kwargs` from
   args: [...] }`, `source: "preset"`, `architecture.input_modalities`, `context_length`,
   and `meta` (e.g. `n_ctx`) **only when loaded**.
 - `GET /props?model=<id>` (loaded only): returns `chat_template` (full Jinja) and
-  `chat_template_caps`. On this build caps contains `supports_reasoning_effort: true`,
-  `supports_preserve_reasoning: true`, … but **NO `reasoning_effort_levels` field**.
-  (Extensions like pi-llama-cpp that key off `reasoning_effort_levels` get nothing here —
-  which is why we parse the template itself.)
+  `chat_template_caps`. The original build's caps contained `supports_reasoning_effort:
+  true`, `supports_preserve_reasoning: true`, … but **NO `reasoning_effort_levels` field**
+  (hence template parsing). The 2026-12 build now reports `reasoning_effort_levels`
+  (e.g. Glimmer: `['low','medium','high','xhigh']`) plus `reasoning_effort_rejected`;
+  the extension prefers caps when present and parses the template as fallback.
 - Qwen3.8-27B template (both local models use it):
   ```jinja
   {%- set resolved_reasoning_effort = reasoning_effort|default('xhigh') %}
