@@ -249,6 +249,61 @@ test("noncanonical filenames are reported and numeric prefixes reserve IDs", () 
 	assert.equal(saveEntry(s, "Next", "Knowledge.").id, 43);
 });
 
+test("stemmer meets query and document forms (Porter-lite)", () => {
+	const stemOf = (w: string) => keywords(w)[0];
+	assert.equal(stemOf("working"), "work");
+	assert.equal(stemOf("works"), "work");
+	assert.equal(stemOf("deployments"), "deployment");
+	assert.equal(stemOf("deploying"), "deploy");
+	assert.equal(stemOf("running"), "run");
+	assert.equal(stemOf("stopped"), "stop");
+	assert.equal(stemOf("caches"), "cache");
+	assert.equal(stemOf("classes"), "class");
+	assert.equal(stemOf("batteries"), "battery");
+	assert.equal(stemOf("quickly"), "quick");
+	assert.equal(stemOf("making"), "make");
+	assert.equal(stemOf("context"), "context");
+	assert.equal(stemOf("status"), "status");
+	assert.equal(stemOf("v2"), "v2");
+});
+
+test("BM25F: TF saturates — 10 mentions score far less than 10x one mention", () => {
+	const s = scope();
+	const once = saveEntry(s, "Once", "sqlite alpha beta gamma delta epsilon zeta eta theta");
+	const many = saveEntry(s, "Many", `sqlite ${"sqlite ".repeat(9)}`);
+	const hits = searchEntries([s], "sqlite", 2);
+	assert.equal(hits.length, 2);
+	const byId = new Map(hits.map((h) => [h.entry.id, h.score]));
+	assert.ok(
+		byId.get(many.id)! < byId.get(once.id)! * 2.5,
+		`TF saturation: ${byId.get(many.id)} vs ${byId.get(once.id)}`,
+	);
+});
+
+test("BM25F: title match beats content-only match", () => {
+	const s = scope();
+	const bodyOnly = saveEntry(s, "Unrelated", "The braille table lives here.");
+	const titled = saveEntry(s, "Braille table", "Dot patterns.");
+	const hits = searchEntries([s], "braille", 2);
+	assert.equal(hits[0].entry.id, titled.id);
+	assert.ok(hits[0].score > hits[1].score);
+	assert.ok(bodyOnly.id !== hits[0].entry.id);
+});
+
+test("BM25F: phrase bonus ranks adjacent query terms above scattered ones", () => {
+	const s = scope();
+	const scattered = saveEntry(
+		s,
+		"Cache policy",
+		"Prompt assembly happens before cache eviction decisions are made.",
+	);
+	const phrased = saveEntry(s, "Prompt cache", "The prompt cache stores prefix KV state.");
+	const hits = searchEntries([s], "prompt cache", 2);
+	assert.equal(hits[0].entry.id, phrased.id);
+	assert.ok(hits[0].score > hits[1].score, "phrase bonus must separate adjacent from scattered");
+	assert.ok(scattered.id !== hits[0].entry.id);
+});
+
 test("refs, tags, tokens and previews have predictable semantics", () => {
 	assert.deepEqual(parseRef("~m12"), { global: true, id: 12 });
 	assert.equal(ref({ scope: "global", id: 12 }), "~M12");

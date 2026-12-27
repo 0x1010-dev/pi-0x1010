@@ -3,6 +3,15 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
+## v0.9.0 — 2026-12-27
+
+- **pi-notebook**: recall ranking is now BM25F (per-field TF saturation +
+  length normalization, BM25 IDF) instead of binary presence with a
+  max-field boost, plus a phrase bonus for adjacent query terms and a
+  Porter-lite stemmer (`working`/`deploying` now match `work`/`deploy`).
+  Eval fixture expanded (12 queries): Recall@3 1.00, irrelevant-injection
+  rate 0.09.
+
 ## v0.8.0 — 2026-12-27
 
 ### Added

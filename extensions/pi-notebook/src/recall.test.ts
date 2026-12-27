@@ -372,6 +372,16 @@ test("small realistic retrieval evaluation meets recall and irrelevant-injection
 			tags: ["deployment", "systemd"],
 		},
 	);
+	const promptCache = saveEntry(
+		s,
+		"Prompt cache",
+		"The prompt cache stores prefix KV state; any prefix change forces a full reprocess.",
+	);
+	const cachePolicy = saveEntry(
+		s,
+		"Cache policy",
+		"Prompt assembly happens before cache eviction decisions are made.",
+	);
 	const tests = saveEntry(
 		s,
 		"CLI integration tests",
@@ -395,6 +405,8 @@ test("small realistic retrieval evaluation meets recall and irrelevant-injection
 		{ query: "Where does total energy accumulate?", relevant: [energy.id] },
 		{ query: "Verify deployment of the new binary", relevant: [deploy.id] },
 		{ query: "Add CLI integration tests", relevant: [tests.id] },
+		{ query: "Deploying the new binary", relevant: [deploy.id] },
+		{ query: "prompt cache", relevant: [promptCache.id] },
 		{ query: "weather forecast", relevant: [] },
 		{ query: "subscription invoices", relevant: [] },
 	];
