@@ -32,19 +32,22 @@ export function parseAheadBehind(out: string): { ahead: number; behind: number }
 /**
  * Cached git working-tree status for the footer.
  *
- * `refresh()` is cheap to call often (overlapping calls collapse); results
- * are cached until the next refresh lands. Refresh on agent_settled and
- * branch change — never per render.
+ * `refresh()` runs git off the render path and returns a promise that
+ * resolves once the result lands in the cache, so callers can re-render
+ * when fresh data arrives. Refreshes serialize on a chain — never overlap,
+ * never dropped: a refresh requested while one is in flight runs right
+ * after it. Refresh on agent_start / agent_settled / every 5 s — never
+ * per render.
  */
 export function createGitStatusTracker(cwd: string) {
 	let cached: GitStatus | null = null;
-	let pending: Promise<GitStatus | null> | null = null;
+	let chain: Promise<unknown> = Promise.resolve();
 
-	function refresh(): void {
-		if (pending) return;
-		pending = (async (): Promise<GitStatus | null> => {
+	function refresh(): Promise<GitStatus | null> {
+		const run = chain.then(async (): Promise<GitStatus | null> => {
 			try {
-				const porcelain = await git(cwd, ["status", "--porcelain"]);
+				// -uall: count each untracked file, not just its directory.
+				const porcelain = await git(cwd, ["status", "--porcelain", "-uall"]);
 				let ahead = 0;
 				let behind = 0;
 				try {
@@ -60,13 +63,16 @@ export function createGitStatusTracker(cwd: string) {
 					// No upstream (or not a git repo branch): leave 0/0.
 				}
 				cached = { dirty: parsePorcelain(porcelain), ahead, behind };
-				return cached;
 			} catch {
-				return cached; // Not a git repo / git missing: keep last known.
-			} finally {
-				pending = null;
+				// Not a git repo / git missing: keep last known.
 			}
-		})();
+			return cached;
+		});
+		chain = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		return run;
 	}
 
 	return {

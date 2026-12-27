@@ -10,19 +10,21 @@ import { BarStateStore } from "./src/state.ts";
  * pi-context-bar
  *
  * - Bottom border of the prompt box = live context bar:
- *   [heavy fill = pre-turn context][normal bold head = this turn's growth]
+ *   [heavy fill = pre-turn context][bold head = committed][muted ╌ tip = streaming]
  *   [dotted headroom]· 42k/200k
  *   Fill hue = urgency of the current total (success → warning within 2×
  *   burn of the threshold → error at/over it, or when compaction failed).
- * - The head shows everything added since the user's prompt — model output,
- *   thinking, tool results — growing on every commit and streamed delta; when
- *   the turn settles, it thickens into the heavy `━` fill in one settle.
+ * - The head shows everything added since the user's prompt — committed
+ *   growth as bold `─`, the streaming estimate as a muted `╌` tip — growing
+ *   on every commit and streamed delta; when the turn settles, it thickens
+ *   into the heavy `━` fill in one settle.
  * - Compaction is visible: "compacting…", "compacted → 12k" flash (~6 s),
  *   red "compact failed · <reason>".
  * - Hidden lines below the editor fall back to Pi's original
  *   border (solid, centered "↓ N more", border color).
- * - Footer: cwd + `branch *dirty ↑ahead↓behind` left; `model · effort`
- *   right; both dimmed via theme.fg("dim") per part, like pi's original.
+ * - Footer: cwd + color-coded `branch *dirty ↑ahead↓behind` left;
+ *   `model · effort` right; cwd/right dimmed via theme.fg("dim"), branch
+ *   segments accent/warning/success.
  */
 /** Resolve `/cbar` arguments: explicit on/off, or toggle (default). Unknown → undefined. */
 export function resolveCbarTarget(args: string, enabled: boolean): boolean | undefined {
@@ -54,24 +56,31 @@ export default function (pi: ExtensionAPI) {
 		let tui: TUI | null = null;
 		let beat = 0;
 
+		// Refresh git off the render path; re-render once fresh data lands
+		// (a fire-and-forget refresh would sit invisible until next input).
+		const refreshGit = () => {
+			void git.refresh().then(() => tui?.requestRender());
+		};
+		refreshGit(); // Populate the footer immediately, not on first agent_start.
+
 		// 1 Hz heartbeat: while live (a run in flight or a flash visible),
 		// re-render (fills in the compacted usage, expires the flash); refresh
 		// git every 5 s (catches external branch changes). The bar re-renders
 		// on its own while a run streams — the transcript drives the TUI.
 		const timer = setInterval(() => {
 			beat++;
+			if (beat % 5 === 0) refreshGit();
 			if (tui === null) return;
 			if (store.isLive()) {
 				store.noteUsage(ctx.getContextUsage()?.tokens ?? null);
 				tui.requestRender();
 			}
-			if (beat % 5 === 0) git.refresh();
 		}, 1000);
 
 		const unsubs = [
 			pi.on("agent_start", (_event, c) => {
 				store.agentStart(c.getContextUsage()?.tokens ?? null);
-				git.refresh();
+				refreshGit();
 				tui?.requestRender();
 			}),
 			pi.on("message_update", (event) => {
@@ -87,7 +96,7 @@ export default function (pi: ExtensionAPI) {
 			}),
 			pi.on("agent_settled", (_event, c) => {
 				store.agentSettled(c.getContextUsage()?.tokens ?? null);
-				git.refresh();
+				refreshGit();
 				tui?.requestRender();
 			}),
 			pi.on("session_before_compact", () => {
@@ -99,7 +108,15 @@ export default function (pi: ExtensionAPI) {
 				tui?.requestRender();
 			}),
 			pi.on("session_compact_failed", (event) => {
-				store.compactFailed(event.reason);
+				store.compactFailed(event.reason, event.aborted);
+				tui?.requestRender();
+			}),
+			pi.on("model_select", () => {
+				store.modelChanged();
+				tui?.requestRender();
+			}),
+			pi.on("session_tree", () => {
+				store.treeNavigated();
 				tui?.requestRender();
 			}),
 		];
@@ -158,6 +175,10 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 			if (target && !enabled) {
+				if (ctx.mode !== "tui") {
+					ctx.ui.notify("pi-context-bar needs the TUI", "warning");
+					return;
+				}
 				cleanup = apply(ctx);
 			} else if (!target && enabled) {
 				cleanup?.();

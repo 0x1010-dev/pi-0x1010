@@ -1,4 +1,4 @@
-import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { relative, resolve } from "node:path";
@@ -20,22 +20,38 @@ export function formatCwd(cwd: string, home: string | undefined): string {
 	return rel === "" ? "~" : cwd;
 }
 
+/**
+ * `main *3 ↑1↓2` as colored segments: branch accent, dirty warning,
+ * ahead success, behind warning (each part when non-zero). Colors are
+ * the one place the footer breaks pi's all-dim convention.
+ */
+export function formatBranchSegments(
+	branch: string,
+	git: GitStatus | null,
+): { text: string; color: ThemeColor }[] {
+	const segments: { text: string; color: ThemeColor }[] = [{ text: branch, color: "accent" }];
+	if (!git) return segments;
+	if (git.dirty > 0) segments.push({ text: ` *${git.dirty}`, color: "warning" });
+	if (git.ahead > 0) segments.push({ text: ` ↑${git.ahead}`, color: "success" });
+	if (git.behind > 0) segments.push({ text: `↓${git.behind}`, color: "warning" });
+	return segments;
+}
+
 /** `main` -> `main *3 ↑1↓2`: dirty count, ahead/behind (each when non-zero). */
 export function formatBranch(branch: string, git: GitStatus | null): string {
-	if (!git) return branch;
-	let extra = "";
-	if (git.dirty > 0) extra += ` *${git.dirty}`;
-	if (git.ahead > 0) extra += ` ↑${git.ahead}`;
-	if (git.behind > 0) extra += `↓${git.behind}`;
-	return branch + extra;
+	return formatBranchSegments(branch, git)
+		.map((s) => s.text)
+		.join("");
 }
 
 /**
  * Footer: path (+branch *dirty ↑ahead↓behind, +extension statuses) left;
  * `model · effort` right (moved here from the border bar; token/cache/cost
- * stats removed). Like pi's original footer, every part is dimmed via
+ * stats removed). Path, statuses, and the right label stay dim via
  * `theme.fg("dim")` per part (a reset inside one part would clear an outer
- * wrapped dim), context used/total lives in the editor's bottom bar.
+ * wrapped dim); the branch itself is color-coded (see
+ * `formatBranchSegments`). Context used/total lives in the editor's bottom
+ * bar.
  */
 export function createFooter(
 	ctx: ExtensionContext,
@@ -60,13 +76,28 @@ export function createFooter(
 				unsubBranch();
 			},
 			render(width: number): string[] {
-				let left = formatCwd(ctx.cwd, process.env.HOME || process.env.USERPROFILE);
+				let leftSegments: { text: string; color: ThemeColor }[] = [
+					{
+						text: formatCwd(ctx.cwd, process.env.HOME || process.env.USERPROFILE),
+						color: "dim",
+					},
+				];
 				const branch = footerData.getGitBranch();
-				if (branch) left += ` (${formatBranch(branch, getGitStatus())})`;
+				if (branch) {
+					leftSegments.push(
+						{ text: " (", color: "dim" },
+						...formatBranchSegments(branch, getGitStatus()),
+						{ text: ")", color: "dim" },
+					);
+				}
 				const statuses = footerData.getExtensionStatuses();
 				if (statuses.size > 0) {
-					left += "  " + Array.from(statuses.values()).join("  ");
+					leftSegments.push({
+						text: "  " + Array.from(statuses.values()).join("  "),
+						color: "dim",
+					});
 				}
+				let left = leftSegments.map((s) => s.text).join("");
 
 				const model = ctx.model?.id ?? "";
 				const effort = getEffort();
@@ -77,18 +108,21 @@ export function createFooter(
 					const keepLeft = width - visibleWidth(right) - 2;
 					if (keepLeft < 1) {
 						left = "";
+						leftSegments = [];
 						right = trunc(right, width, "");
 					} else if (visibleWidth(left) > keepLeft) {
 						left = trunc(left, keepLeft, "…");
+						leftSegments = [{ text: left, color: "dim" }];
 					}
 				}
 
-				// Dim each part separately — pi's way (resets would break one outer wrapper).
+				// Paint each segment separately — pi's way (resets would break one outer wrapper).
 				const spaced =
 					left && right
 						? " ".repeat(width - visibleWidth(left) - visibleWidth(right))
 						: "";
-				return [theme.fg("dim", left) + spaced + theme.fg("dim", right)];
+				const painted = leftSegments.map((s) => theme.fg(s.color, s.text)).join("");
+				return [painted + spaced + theme.fg("dim", right)];
 			},
 		};
 	};

@@ -26,8 +26,10 @@ type NamedColor = "success" | "warning" | "error";
 
 /** Fill glyph: heavy — committed context is settled weight. */
 const HEAVY = "\u2501";
-/** Head glyph: normal line — the in-flight message is still being written. */
+/** Head glyph: normal line — committed turn growth. */
 const LINE = "\u2500";
+/** Streaming-tip glyph: light dashed line, muted — still being written. */
+const TIP = "\u254c"; // ╌ light double dash horizontal (U+2540 is ╀, a T-junction!)
 /** Headroom glyph: dotted, so fill and head read as "real" context. */
 const DOT = "\u2504";
 /** Compaction threshold marker: inline middle dot, rendered in the line's own color. */
@@ -99,10 +101,12 @@ function buildStats(s: BarState): { text: string; color: NamedColor | "dim" } | 
  *
  * Glyphs carry the state, not color. The fill is heavy `━`: the context
  * BEFORE this turn (baseline at turn start), in the urgency color of the
- * current total. The head is normal bold `─`: everything this turn has
- * added — committed growth (used − baseline: model output, thinking, tool
- * results) plus the in-flight streaming estimate — at least one cell when
- * any growth exists, growing on every commit and every delta. When the turn
+ * current total. The head is this turn's growth, split two ways: committed
+ * growth (used − baseline: model output, thinking, tool results) as normal
+ * bold `─` in the urgency color, and the in-flight streaming estimate as a
+ * light dashed `╌` tip in `muted` — so a still-writing message reads
+ * lighter than what has already committed. At least one cell when any
+ * growth exists, growing on every commit and every delta. When the turn
  * settles, the baseline absorbs the total and the head thickens into the
  * heavy fill. Fill + head always equals the current total. The headroom is
  * always dotted `┄`, always in the editor's live border color.
@@ -123,18 +127,32 @@ function renderBar(
 	// Fill = context before this turn (baseline); idle → the full used count.
 	const baseKnown = s.baseTokens !== null && used !== null && window > 0;
 	const base = baseKnown ? Math.min(s.baseTokens as number, used) : (used ?? 0);
-	const frac = usageKnown ? clamp01(base / window) : 0;
-	const fill = Math.min(mid, Math.round(mid * frac));
+	const fill = usageKnown ? Math.min(mid, Math.round(mid * clamp01(base / window))) : 0;
 
 	// Head = this turn's growth: committed (used − baseline) + in-flight.
+	// Derive it from the total so fill + head always equals the current
+	// total's rounded cell count — rounding fill and head independently
+	// could drift by a cell. The 1-cell minimum clamps AFTER room is
+	// checked: a full fill leaves no room, and the minimum must not push
+	// the row past its width. Then split the head into committed cells
+	// and a streaming tip proportional to the in-flight share (keeping at
+	// least one committed cell when there is committed growth and room).
 	let head = 0;
+	let tipCells = 0;
 	if (window > 0) {
-		const growth = (baseKnown ? used - base : 0) + s.inFlightTokens;
+		const committed = baseKnown ? used - base : 0;
+		const growth = committed + s.inFlightTokens;
+		const totalCells = Math.min(mid, Math.round(mid * clamp01((base + growth) / window)));
 		if (growth > 0) {
-			const cells = Math.round((mid * growth) / window);
-			// Clamp AFTER the 1-cell minimum: a full fill leaves no room, and
-			// the minimum must not push the row past its width.
-			head = Math.min(mid - fill, Math.max(1, cells));
+			head = Math.min(mid - fill, Math.max(1, totalCells - fill));
+			if (s.inFlightTokens > 0) {
+				if (committed <= 0) {
+					tipCells = head;
+				} else {
+					tipCells = Math.max(1, Math.round((head * s.inFlightTokens) / growth));
+					tipCells = Math.min(tipCells, head - (head >= 2 ? 1 : 0));
+				}
+			}
 		}
 	}
 	const live = fill + head;
@@ -146,7 +164,18 @@ function renderBar(
 
 	const parts: Array<[number, number, string, (t: string) => string]> = [];
 	if (fill > 0) parts.push([0, fill, HEAVY, (t) => theme.fg(color, t)]);
-	if (head > 0) parts.push([fill, live, LINE, (t) => theme.style(t, { fg: color, bold: true })]);
+	if (head > 0) {
+		const committedCells = head - tipCells;
+		if (committedCells > 0)
+			parts.push([
+				fill,
+				fill + committedCells,
+				LINE,
+				(t) => theme.style(t, { fg: color, bold: true }),
+			]);
+		if (tipCells > 0)
+			parts.push([fill + committedCells, live, TIP, (t) => theme.fg("muted", t)]);
+	}
 	const lastEnd = Math.max(fill, live);
 	if (mid > lastEnd) parts.push([lastEnd, mid, DOT, border]);
 
@@ -168,8 +197,8 @@ function renderBar(
  * Render the bottom bar:
  *   ━━━━━━━━━━──┄┄┄·┄┄┄ 42k/200k
  * (fill = context before this turn, heavy `━` in the urgency color; head =
- * this turn's growth — committed + in-flight — normal bold `─` at the fill
- * edge; dotted headroom in the editor's live border color; · = threshold in the
+ * this turn's growth at the fill edge — committed bold `─` plus a muted
+ * dashed `╌` streaming tip; dotted headroom in the editor's live border color; · = threshold in the
  * headroom's own color; then ` used/total` — or a compaction flash —
  * dimmed/colored. Model + effort live in the footer.)
  * Returns null when unknown or too narrow (caller falls back to the

@@ -161,15 +161,24 @@ test("turn growth head: committed growth + in-flight, fill = pre-turn baseline",
 	const s2: BarState = { ...base, usedTokens: 68000, baseTokens: 60000, inFlightTokens: 4000 };
 	const mid = midFor(120, s2);
 	buildBottomBar(120, t2, borderFn(t2), s2);
-	const head2 = t2.spans
+	// Head split: committed (8k) bold ─, streaming tip (4k) muted ╌.
+	const committed = t2.spans
 		.filter((s) => s.attr === "bold" && s.color === "success")
 		.map((s) => s.text.length)
 		.reduce((a, b) => a + b, 0);
-	assert.equal(
-		head2,
-		Math.max(1, Math.round((mid * 12000) / 128000)),
-		"head = mid × (used−base+inFlight)/window",
+	const tip = t2.spans.filter((s) => s.color === "muted");
+	const tipLen = tip.map((s) => s.text.length).reduce((a, b) => a + b, 0);
+	assert.ok(
+		tip.every((s) => [...s.text].every((ch) => ch === "\u254c")),
+		"tip uses ╌ (U+254C)",
 	);
+	assert.equal(
+		committed + tipLen,
+		Math.round((mid * 12000) / 128000),
+		"committed + tip = mid × (used−base+inFlight)/window",
+	);
+	assert.equal(tipLen, 3, "tip proportional to in-flight share (4k of 12k head)");
+	assert.equal(committed, 7, "committed keeps the rest");
 	assert.ok(!t2.spans.some((s) => s.color === "accent"), "no accent");
 
 	// Fill shows the pre-turn baseline (60k), not the total (68k).
@@ -185,13 +194,23 @@ test("turn growth head: committed growth + in-flight, fill = pre-turn baseline",
 	assert.ok(!t3.spans.some((s) => s.attr === "bold"), "no head when idle");
 
 	// Baseline unknown (first turn, usage was null at start) + in-flight:
-	// the head still shows the streaming part.
+	// the head is all streaming tip (no committed growth to show bold).
 	const t4 = fakeTheme();
 	buildBottomBar(120, t4, borderFn(t4), { ...base, inFlightTokens: 20000 });
 	assert.ok(
-		t4.spans.some((s) => s.attr === "bold"),
-		"head = in-flight when baseline unknown",
+		t4.spans.some((s) => s.color === "muted"),
+		"tip shows when baseline unknown",
 	);
+	assert.ok(!t4.spans.some((s) => s.attr === "bold"), "no bold head without committed growth");
+
+	// No in-flight: head is all bold committed, no tip.
+	const t5 = fakeTheme();
+	buildBottomBar(120, t5, borderFn(t5), { ...base, usedTokens: 68000, baseTokens: 60000 });
+	assert.ok(
+		t5.spans.some((s) => s.attr === "bold"),
+		"committed growth is bold",
+	);
+	assert.ok(!t5.spans.some((s) => s.color === "muted"), "no tip without in-flight");
 });
 
 test("headroom: always dotted, always border color — no background color change", () => {

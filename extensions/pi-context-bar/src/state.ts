@@ -44,8 +44,9 @@ export class BarStateStore {
 	}
 
 	/**
-	 * An assistant streaming delta with a string payload (text / thinking).
-	 * Tool-call deltas are objects and are not counted by the caller.
+	 * An assistant streaming delta with a string payload. Covers text,
+	 * thinking, and tool-call JSON (`toolcall_delta.delta` is a string in
+	 * pi-ai) — all three grow the in-flight head.
 	 */
 	messageDelta(chars: number): void {
 		this.streamChars += Math.max(0, chars);
@@ -92,21 +93,52 @@ export class BarStateStore {
 	compacted(usedTokens: number | null): void {
 		this.deltas = [];
 		// Overflow recovery: the run continues on the compacted context, so
-		// re-baseline the in-flight tracking at the new usage.
-		this.runStartUsed = usedTokens;
+		// re-baseline the in-flight tracking at the new usage. Only while a
+		// run is in flight — idle compaction has no baseline to move.
+		if (this.running) {
+			this.runStartUsed = usedTokens;
+			this.streamChars = 0;
+		}
 		this.flash = { kind: "compacted", usedTokens };
 		this.flashUntil = Date.now() + FLASH_TTL_MS;
 	}
 
-	compactFailed(reason: string): void {
+	/**
+	 * Compaction failed. An aborted compaction is not a failure — clear any
+	 * flash and stay silent instead of showing a red error.
+	 */
+	compactFailed(reason: string, aborted = false): void {
+		if (aborted) {
+			this.flash = null;
+			this.flashUntil = 0;
+			return;
+		}
 		this.flash = { kind: "failed", reason };
 		this.flashUntil = Date.now() + FLASH_TTL_MS;
 	}
 
-	/** Burn rate: average tokens added per settled run; null with no samples. */
+	/**
+	 * Burn rate: median tokens added per settled run; null with no samples.
+	 * Median, not mean — one huge run must not skew the warning hue for
+	 * the whole burn window.
+	 */
 	burnPerTurn(): number | null {
 		if (this.deltas.length === 0) return null;
-		return this.deltas.reduce((a, b) => a + b, 0) / this.deltas.length;
+		const sorted = [...this.deltas].sort((a, b) => a - b);
+		const mid = Math.floor(sorted.length / 2);
+		return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+	}
+
+	/** Model changed: burn samples belong to the previous model's window. */
+	modelChanged(): void {
+		this.deltas = [];
+	}
+
+	/** Tree navigation replaced the context wholesale: burn history and any flash are stale. */
+	treeNavigated(): void {
+		this.deltas = [];
+		this.flash = null;
+		this.flashUntil = 0;
 	}
 
 	/**

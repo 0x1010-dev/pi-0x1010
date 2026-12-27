@@ -17,17 +17,50 @@ interface BarContext {
 	onTui?: (tui: TUI) => void;
 }
 
-function resolveThresholdFraction(pi: ExtensionAPI, ctx: ExtensionContext): number | null {
-	const model = ctx.model;
-	const window = model?.contextWindow ?? 0;
-	if (!model || window <= 0) return null;
+/** pi's built-in default (SETTINGS_DEFAULTS.compaction.reserveTokens). */
+export const DEFAULT_RESERVE_TOKENS = 16384;
+
+interface ThresholdModel {
+	provider: string;
+	id: string;
+	contextWindow: number;
+}
+
+interface ThresholdSettings {
+	compaction?: {
+		enabled?: boolean;
+		reserveTokens?: number;
+		modelOverrides?: Record<string, { reserveTokens?: number }>;
+	};
+}
+
+/**
+ * Fraction of the window at which auto-compaction triggers
+ * (`1 - reserveTokens / window`), or null when there is no such threshold:
+ * no model, no window, compaction disabled, or a reserve that leaves no
+ * positive headroom. Mirrors pi's `shouldCompact` resolution order:
+ * per-model override -> global reserve -> built-in default.
+ */
+export function resolveThresholdFraction(
+	settings: ThresholdSettings | null | undefined,
+	model: ThresholdModel | null | undefined,
+): number | null {
+	if (!model || model.contextWindow <= 0) return null;
+	const compaction = settings?.compaction;
+	if (compaction?.enabled === false) return null;
+	const key = `${model.provider}/${model.id}`;
+	const reserve =
+		compaction?.modelOverrides?.[key]?.reserveTokens ??
+		compaction?.reserveTokens ??
+		DEFAULT_RESERVE_TOKENS;
+	if (!Number.isFinite(reserve) || reserve < 0) return null;
+	const frac = 1 - reserve / model.contextWindow;
+	return frac > 0 ? Math.min(1, frac) : null;
+}
+
+function currentThresholdFraction(pi: ExtensionAPI, ctx: ExtensionContext): number | null {
 	try {
-		const compaction = pi.getSettings().compaction;
-		const key = `${model.provider}/${model.id}`;
-		const reserve =
-			compaction?.modelOverrides?.[key]?.reserveTokens ?? compaction?.reserveTokens ?? 20000;
-		const frac = 1 - reserve / window;
-		return Number.isFinite(frac) ? Math.min(1, Math.max(0, frac)) : null;
+		return resolveThresholdFraction(pi.getSettings(), ctx.model);
 	} catch {
 		return null;
 	}
@@ -38,7 +71,7 @@ function readState(pi: ExtensionAPI, ctx: ExtensionContext, store: BarStateStore
 	return {
 		usedTokens: usage?.tokens ?? null,
 		contextWindow: usage?.contextWindow ?? ctx.model?.contextWindow ?? 0,
-		thresholdFraction: resolveThresholdFraction(pi, ctx),
+		thresholdFraction: currentThresholdFraction(pi, ctx),
 		baseTokens: store.turnBaseline(),
 		inFlightTokens: store.inFlightTokens(),
 		burnPerTurn: store.burnPerTurn(),

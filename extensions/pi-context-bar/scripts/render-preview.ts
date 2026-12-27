@@ -42,31 +42,47 @@ function cellTheme(): BarTheme & { cells: Cell[] } {
 
 const W = 86; // interior width (pi draws side borders around it)
 
-function frame(s: BarState, prompt: string, left: string, right: string): Cell[][] {
+function frame(
+	s: BarState,
+	prompt: string,
+	left: string,
+	right: string,
+	width: number = W,
+): Cell[][] {
 	const th = cellTheme();
 	// In a live session the idle line takes the editor's live border color —
 	// here the thinking-`high` violet, matching the top separator.
 	const border = (t: string) => th.fg("thinkingHigh", t);
-	const bar = buildBottomBar(W, th, border, s);
+	const bar = buildBottomBar(width, th, border, s);
 
 	const rows: Cell[][] = [];
-	rows.push([{ t: `┌${"─".repeat(W)}┐`, c: "thinkingHigh" }]);
+	rows.push([{ t: `┌${"─".repeat(width)}┐`, c: "thinkingHigh" }]);
 	rows.push([
 		{ t: "│", c: "thinkingHigh" },
-		{ t: ` ${prompt}`.padEnd(W), c: "text" },
+		{ t: ` ${prompt}`.padEnd(width), c: "text" },
 		{ t: "│", c: "thinkingHigh" },
 	]);
 	rows.push([
 		{ t: "├", c: "thinkingHigh" },
-		...(bar !== null ? th.cells : [{ t: "─".repeat(W), c: "thinkingHigh" }]),
+		...(bar !== null ? th.cells : [{ t: "─".repeat(width), c: "thinkingHigh" }]),
 		{ t: "┤", c: "thinkingHigh" },
 	]);
-	const gap = " ".repeat(Math.max(1, W - left.length - right.length));
-	rows.push([
-		{ t: `  ${left}`, c: "dim" },
-		{ t: gap, c: "dim" },
-		{ t: right, c: "dim" },
-	]);
+	// Footer mirrors shipping color segments: cwd dim, branch accent,
+	// dirty warning, ahead success, behind warning; right stays dim.
+	const branchMatch = /^(.+?) \((\S+) \*(\d+) ↑(\d+)↓(\d+)\)$/.exec(left);
+	const leftCells: Cell[] = branchMatch
+		? [
+				{ t: `  ${branchMatch[1]} (`, c: "dim" },
+				{ t: branchMatch[2], c: "accent" },
+				{ t: ` *${branchMatch[3]}`, c: "warning" },
+				{ t: ` ↑${branchMatch[4]}`, c: "success" },
+				{ t: `↓${branchMatch[5]}`, c: "warning" },
+				{ t: ")", c: "dim" },
+			]
+		: [{ t: `  ${left}`, c: "dim" }];
+	const leftW = leftCells.reduce((a, c) => a + c.t.length, 0);
+	const gap = " ".repeat(Math.max(1, width - leftW - right.length));
+	rows.push([...leftCells, { t: gap, c: "dim" }, { t: right, c: "dim" }]);
 	return rows;
 }
 
@@ -75,43 +91,81 @@ const right = "gpt-5.1 · high";
 const prompt = "type your prompt…";
 const thr = 0.9; // 200k window − 20k reserve
 
-const frames: BarState[] = [
+const frames: { s: BarState; width?: number; left?: string; right?: string }[] = [
 	{
-		usedTokens: 60000,
-		contextWindow: 200000,
-		thresholdFraction: thr,
-		baseTokens: null,
-		inFlightTokens: 0,
-		burnPerTurn: null,
-		compact: null,
+		s: {
+			usedTokens: 60000,
+			contextWindow: 200000,
+			thresholdFraction: thr,
+			baseTokens: null,
+			inFlightTokens: 0,
+			burnPerTurn: null,
+			compact: null,
+		},
 	},
 	{
-		usedTokens: 78000,
-		contextWindow: 200000,
-		thresholdFraction: thr,
-		baseTokens: 60000,
-		inFlightTokens: 4000,
-		burnPerTurn: 12000,
-		compact: null,
+		s: {
+			usedTokens: 78000,
+			contextWindow: 200000,
+			thresholdFraction: thr,
+			baseTokens: 60000,
+			inFlightTokens: 4000,
+			burnPerTurn: 12000,
+			compact: null,
+		},
 	},
 	{
-		usedTokens: 172000,
-		contextWindow: 200000,
-		thresholdFraction: thr,
-		baseTokens: null,
-		inFlightTokens: 0,
-		burnPerTurn: 12000,
-		compact: null,
+		s: {
+			usedTokens: 172000,
+			contextWindow: 200000,
+			thresholdFraction: thr,
+			baseTokens: null,
+			inFlightTokens: 0,
+			burnPerTurn: 12000,
+			compact: null,
+		},
 	},
 	{
-		usedTokens: 181000,
-		contextWindow: 200000,
-		thresholdFraction: thr,
-		baseTokens: null,
-		inFlightTokens: 0,
-		burnPerTurn: 12000,
-		compact: { kind: "compacting" },
+		s: {
+			usedTokens: 181000,
+			contextWindow: 200000,
+			thresholdFraction: thr,
+			baseTokens: null,
+			inFlightTokens: 0,
+			burnPerTurn: 12000,
+			compact: { kind: "compacting" },
+		},
+	},
+	{
+		s: {
+			usedTokens: 181000,
+			contextWindow: 200000,
+			thresholdFraction: thr,
+			baseTokens: null,
+			inFlightTokens: 0,
+			burnPerTurn: 12000,
+			compact: { kind: "failed", reason: "overflow" },
+		},
+	},
+	{
+		// Narrow terminal: stats slot is long, bar shrinks around it.
+		width: 40,
+		left: "~/Code/pi-0x1010",
+		right: "gpt-5.1",
+		s: {
+			usedTokens: 172000,
+			contextWindow: 200000,
+			thresholdFraction: thr,
+			baseTokens: null,
+			inFlightTokens: 0,
+			burnPerTurn: 12000,
+			compact: null,
+		},
 	},
 ];
 
-console.log(JSON.stringify({ frames: frames.map((s) => frame(s, prompt, left, right)) }));
+console.log(
+	JSON.stringify({
+		frames: frames.map((f) => frame(f.s, prompt, f.left ?? left, f.right ?? right, f.width)),
+	}),
+);

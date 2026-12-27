@@ -42,7 +42,7 @@ test("inFlightTokens: streamed string chars / 4, reset at each message end", () 
 	assert.equal(s.inFlightTokens(), 0, "reset when the message commits");
 });
 
-test("burnPerTurn: null with no samples, sliding 5-run window, non-positive deltas ignored", () => {
+test("burnPerTurn: median of settled runs, sliding 5-run window, non-positive deltas ignored", () => {
 	const s = new BarStateStore();
 	assert.equal(s.burnPerTurn(), null);
 
@@ -56,7 +56,7 @@ test("burnPerTurn: null with no samples, sliding 5-run window, non-positive delt
 
 	s.agentStart(10_000);
 	s.agentSettled(14_000);
-	assert.equal(s.burnPerTurn(), 7_000, "average of 10k and 4k");
+	assert.equal(s.burnPerTurn(), 7_000, "median of 10k and 4k (mean of the two middles)");
 
 	// Fill past the window: only the last 5 samples count.
 	for (let i = 0; i < 5; i++) {
@@ -64,6 +64,65 @@ test("burnPerTurn: null with no samples, sliding 5-run window, non-positive delt
 		s.agentSettled(24_000); // +10k each
 	}
 	assert.equal(s.burnPerTurn(), 10_000, "window capped at the last 5 runs");
+});
+
+test("burnPerTurn: median resists one huge run (mean would be 26.8k)", () => {
+	const s = new BarStateStore();
+	const runs: [number, number][] = [
+		[0, 10_000],
+		[10_000, 14_000],
+		[14_000, 24_000],
+		[24_000, 34_000],
+		[34_000, 134_000], // +100k outlier
+	];
+	for (const [from, to] of runs) {
+		s.agentStart(from);
+		s.agentSettled(to);
+	}
+	assert.equal(s.burnPerTurn(), 10_000, "sorted 4k,10k,10k,10k,100k -> median 10k");
+});
+
+test("modelChanged clears burn history; treeNavigated clears burn + flash", () => {
+	const s = new BarStateStore();
+	s.agentStart(0);
+	s.agentSettled(10_000);
+	assert.equal(s.burnPerTurn(), 10_000);
+	s.modelChanged();
+	assert.equal(s.burnPerTurn(), null, "burn samples belong to the previous model");
+
+	s.agentStart(0);
+	s.agentSettled(8_000);
+	s.compactFailed("threshold");
+	assert.equal(s.burnPerTurn(), 8_000);
+	assert.equal(s.flashAt()?.kind, "failed");
+	s.treeNavigated();
+	assert.equal(s.burnPerTurn(), null);
+	assert.equal(s.flashAt(), null);
+});
+
+test("compactFailed: aborted is silent, real failures still flash red", () => {
+	const s = new BarStateStore();
+	s.compacting();
+	s.compactFailed("overflow", true);
+	assert.equal(s.flashAt(), null, "aborted compaction shows no flash");
+
+	s.compactFailed("threshold");
+	assert.equal(s.flashAt()?.kind, "failed");
+});
+
+test("compacted while idle does not set a baseline; mid-run it resets in-flight chars", () => {
+	const idle = new BarStateStore();
+	idle.compacted(30_000);
+	assert.equal(idle.turnBaseline(), null, "idle compaction has no baseline to move");
+	idle.agentSettled(35_000);
+	assert.equal(idle.burnPerTurn(), null, "no run started, no burn sample");
+
+	const s = new BarStateStore();
+	s.agentStart(170_000);
+	s.messageDelta(40_000);
+	s.compacted(30_000);
+	assert.equal(s.turnBaseline(), 30_000);
+	assert.equal(s.inFlightTokens(), 0, "pre-compaction stream estimate is stale");
 });
 
 test("flashes: compacting never expires; compacted/failed expire after the TTL", () => {
