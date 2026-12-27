@@ -3,6 +3,13 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
+## Unreleased
+
+- **pi-notebook**: `context_compact` description now tells the model to
+  reconcile its todo list (mark finished work completed or clear it) before
+  compacting — todo state persists across compaction while conversation
+  context does not.
+
 ## v0.9.1 — 2026-12-27
 
 - **pi-notebook**: recall ranking extracted to `search.ts` (`store.ts`

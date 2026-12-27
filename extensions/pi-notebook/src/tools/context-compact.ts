@@ -7,9 +7,9 @@ export function registerContextCompact(rt: Runtime): void {
 		name: "context_compact",
 		label: "Notebook",
 		description:
-			"Project notebooks only. Compact the conversation once the project handoff is current. The handoff replaces earlier context, so update it first with handoff_update. Compaction runs after this response ends; work resumes from the handoff. Never store session progress in the global notebook.",
+			"Project notebooks only. Compact the conversation once the project handoff is current. The handoff replaces earlier context, so update it first with handoff_update. Before compacting, also reconcile any todo list: mark finished work completed (or clear the list if all done) — todo state persists across compaction while conversation context does not, so a stale in_progress list would outlive the work it tracked. Compaction runs after this response ends; work resumes from the handoff. Never store session progress in the global notebook.",
 		promptSnippet:
-			"context_compact: compact after updating a project handoff; unavailable without a project notebook",
+			"context_compact: after updating the handoff and reconciling the todo list (mark done work completed or clear it); unavailable without a project notebook",
 		parameters: Type.Object({}),
 		executionMode: "sequential",
 		async execute(_id, _p, _signal, _onUpdate, ctx) {
