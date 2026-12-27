@@ -18,7 +18,7 @@ export function storageModes(preferred: StorageMode): StorageMode[] {
 
 const NEVER = "Never ask for this repo";
 
-const MODE_LABEL: Record<StorageMode, string> = {
+export const MODE_LABEL: Record<StorageMode, string> = {
 	repo: "Create notebook in repo (.pi/notebook)",
 	local: "Create notebook locally (~/.pi/agent/pi-notebook)",
 };

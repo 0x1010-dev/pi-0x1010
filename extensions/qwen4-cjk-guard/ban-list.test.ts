@@ -30,6 +30,19 @@ test("parseBanList rejects malformed input", () => {
 	assert.throws(() => parseBanList(JSON.stringify({ ids: ["a"] })), /invalid token id/);
 });
 
+test("parseBanList rejects count/id mismatch, duplicates and bad vocabLength", () => {
+	assert.throws(
+		() => parseBanList(JSON.stringify({ ids: [1, 2], count: 3 })),
+		/count 3 does not match 2/,
+	);
+	assert.throws(() => parseBanList(JSON.stringify({ ids: [1, 1] })), /duplicate token id: 1/);
+	assert.throws(
+		() => parseBanList(JSON.stringify({ ids: [1], vocabLength: -5 })),
+		/invalid vocabLength/,
+	);
+	assert.throws(() => parseBanList(JSON.stringify({ ids: [1], count: 1.5 })), /invalid count/);
+});
+
 test("buildPairs and buildDict", () => {
 	assert.deepEqual(buildPairs([1, 2], -100), [
 		[1, -100],

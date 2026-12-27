@@ -11,7 +11,7 @@ into requests whose `model` matches. Proven on the same engine family: leaks →
 ~0, tool calls unaffected, clean outputs byte-identical, no measurable latency
 cost with the pair format.
 
-Full research, evidence, and verification live in [`qwen4-cjk-ban-plan.md`](../qwen4-cjk-ban-plan.md).
+Full research, evidence, and verification live in [`qwen4-cjk-ban-plan.md`](./qwen4-cjk-ban-plan.md).
 
 ## How it works
 

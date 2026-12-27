@@ -39,7 +39,7 @@ The state machine mirrors pi's interactive `ProgramStatusReporter`
 (`dist/modes/interactive/program-status-reporter.js`): precedence
 blocked > compacting > working > resting, dedupe by full status key,
 session name in working/done messages, first line of errors only.
-Encoding reuses `formatProgramStatus` from `@earendil-works/pi-tui`.
+Encoding uses a small local encoder mirroring pi-tui's `formatProgramStatus` (kept local so `title` can be added alongside `msg`).
 
 On `session_shutdown` the extension sends `state=clear` — pi's native
 clear only fires for probe-confirmed terminals, which never happens
@@ -54,6 +54,13 @@ compaction, none on idle. Each report carries the text in both the
 `title` and `msg` keys (Termius renders `title`, Rex/Ghostty render
 `msg`); pi-tui's encoder only emits `msg`, so the extension uses a small
 local encoder for this. No model calls, no extra semantics.
+
+## Env knobs
+
+| Var | Default | Effect |
+|---|---|---|
+| `PSP_TMUX` | `on` | `off`/`0`/`false`/`no` disables the bridge entirely |
+| `PSP_TMUX_APP` | `pi` | Overrides the `app` key (1–32 chars of `[A-Za-z0-9_.+-]`; invalid values fall back to `pi`) |
 
 ## Requirements
 
@@ -94,7 +101,7 @@ extension.
 
 ## Status
 
-Implemented and envelope-verified against tmux 3.8 (see above). 20 unit
+Implemented and envelope-verified against tmux 3.8 (see above). Unit
 tests cover the envelope encoding, the full state machine
 (working/done/error/idle, blocked stacking and unwinding, compaction
 outcomes, aborts, dedupe) and the message formats.

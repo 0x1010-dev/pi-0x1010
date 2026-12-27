@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DEFAULT_CONFIG, loadConfig } from "./config.ts";
+import { DEFAULT_CONFIG, loadConfig, loadConfigWithWarning } from "./config.ts";
 
 const settingsDir = mkdtempSync(join(tmpdir(), "nb-config-"));
 process.env.PI_CODING_AGENT_DIR = settingsDir;
@@ -24,6 +24,21 @@ test("context bands load named ascending percentages", () => {
 
 test("false disables context reminders", () => {
 	assert.equal(loadBands(false), false);
+});
+
+test("unparseable settings warns and falls back to defaults", () => {
+	writeFileSync(join(settingsDir, "settings.json"), "{ not json");
+	const loaded = loadConfigWithWarning();
+	assert.deepEqual(loaded.config, DEFAULT_CONFIG);
+	assert.match(loaded.warning ?? "", /could not read settings\.json/);
+});
+
+test("parseable settings produce no warning", () => {
+	writeFileSync(
+		join(settingsDir, "settings.json"),
+		JSON.stringify({ notebook: { freezeSection: false } }),
+	);
+	assert.equal(loadConfigWithWarning().warning, undefined);
 });
 
 test("freezeSection defaults on and accepts an explicit opt-out", () => {

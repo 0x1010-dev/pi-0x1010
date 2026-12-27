@@ -1,13 +1,8 @@
-import { storageModes } from "../flows/scope.ts";
+import { MODE_LABEL, storageModes } from "../flows/scope.ts";
 import { existingProjectScope, findProject, projectScope, type StorageMode } from "../paths.ts";
 import type { Runtime } from "../runtime.ts";
 import { loadState, saveState } from "../state.ts";
 import { initScope } from "../store.ts";
-
-const MODE_LABEL: Record<StorageMode, string> = {
-	repo: "In repo (.pi/notebook, commit it)",
-	local: "Local (~/.pi/agent/pi-notebook)",
-};
 
 export function registerInitCommand(rt: Runtime): void {
 	rt.pi.registerCommand("nb:init", {

@@ -86,6 +86,11 @@ test("buildLevelMap: always-thinking without low → off falls to next weakest",
 	assert.equal(map.low, null);
 });
 
+test("buildLevelMap: always-thinking, effort outside pi ladder → off falls to first listed", () => {
+	const map = buildLevelMap(["auto"], { alwaysThinking: true });
+	assert.equal(map.off, "auto");
+});
+
 test("buildLevelMap: always-thinking with no efforts → off stays 'off'", () => {
 	const map = buildLevelMap([], { alwaysThinking: true });
 	assert.equal(map.off, "off");

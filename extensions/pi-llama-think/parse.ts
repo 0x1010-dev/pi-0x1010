@@ -50,9 +50,15 @@ export function parseEfforts(template: string): string[] {
 	return def ? [def[1]] : [];
 }
 
-/** Weakest accepted effort, in pi's ladder order (minimal < low < medium < ...). */
+/**
+ * Weakest accepted effort: first match in pi's ladder order (minimal < low <
+ * medium < ...). When no accepted effort is on the ladder (e.g. only `"auto"`),
+ * fall back to the first listed effort — the discovery order is ascending in
+ * practice (caps / dict-map) — rather than `"off"`, which always-thinking
+ * templates reject.
+ */
 function weakestEffort(efforts: string[]): string | undefined {
-	return LEVELS.find((level) => level !== "off" && efforts.includes(level));
+	return LEVELS.find((level) => level !== "off" && efforts.includes(level)) ?? efforts[0];
 }
 
 /**

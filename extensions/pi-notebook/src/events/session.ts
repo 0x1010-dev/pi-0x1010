@@ -5,6 +5,9 @@ import { startupSummary } from "../view.ts";
 export function registerSessionEvents({ pi, session, refreshStatus }: Runtime): void {
 	pi.on("session_start", async (event, ctx) => {
 		session.reset();
+		if (session.configWarning && ctx.hasUI) {
+			ctx.ui.notify(session.configWarning, "warning");
+		}
 		refreshStatus(ctx);
 
 		if (!ctx.hasUI || (event.reason !== "startup" && event.reason !== "new")) {

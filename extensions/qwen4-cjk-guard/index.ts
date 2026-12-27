@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { buildDict, buildPairs, parseBanList } from "./ban-list.ts";
+import { buildDict, buildPairs, parseBanList, type BanList } from "./ban-list.ts";
 import { applyGuard, type BiasFormat } from "./inject.ts";
 
 /**
@@ -13,7 +13,7 @@ import { applyGuard, type BiasFormat } from "./inject.ts";
  * arguments (a model-weight defect, HF discussion #45) by injecting a logit_bias
  * ban on every request whose `model` matches. The ban list covers all token ids
  * whose bytes intersect the CJK range (UTF-8 lead bytes 0xE3-0xED). See
- * qwen4-cjk-ban-plan.md for research, verification, and the generator.
+ * docs/qwen4-cjk-ban-plan.md for research, verification, and the generator.
  *
  * Design notes:
  * - Standalone extension on pi's `before_provider_request` hook; it does NOT
@@ -41,7 +41,7 @@ export default function (pi: ExtensionAPI) {
 	if (DISABLE_VALUES.has(toggle)) return;
 
 	const file = process.env.QWEN4_CJK_GUARD_FILE ?? join(import.meta.dirname, "cjk-ban-ids.json");
-	let banList;
+	let banList: BanList;
 	try {
 		banList = parseBanList(readFileSync(file, "utf8"));
 	} catch (err) {
@@ -53,16 +53,23 @@ export default function (pi: ExtensionAPI) {
 		return;
 	}
 
-	const format: BiasFormat =
-		(process.env.QWEN4_CJK_GUARD_FORMAT ?? "pairs").trim().toLowerCase() === "dict"
-			? "dict"
-			: "pairs";
+	const formatValue = (process.env.QWEN4_CJK_GUARD_FORMAT ?? "pairs").trim().toLowerCase();
+	if (formatValue !== "pairs" && formatValue !== "dict") {
+		console.error(
+			`qwen4-cjk-guard: unknown QWEN4_CJK_GUARD_FORMAT=${formatValue}; using pairs`,
+		);
+	}
+	const format: BiasFormat = formatValue === "dict" ? "dict" : "pairs";
 	const models = new Set(
 		(process.env.QWEN4_CJK_GUARD_MODELS ?? DEFAULT_MODELS)
 			.split(",")
 			.map((s) => s.trim())
 			.filter(Boolean),
 	);
+	if (models.size === 0) {
+		console.error("qwen4-cjk-guard: disabled — QWEN4_CJK_GUARD_MODELS is empty");
+		return;
+	}
 	const bias =
 		format === "pairs"
 			? buildPairs(banList.ids, BIAS_VALUE)

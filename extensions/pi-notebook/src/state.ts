@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { notebookHome } from "./paths.ts";
+import { atomicWrite } from "./store.ts";
 
 export interface PersistentState {
 	/** Project roots where the user chose "never ask". */
@@ -23,9 +24,5 @@ export function loadState(): PersistentState {
 }
 
 export function saveState(state: PersistentState): void {
-	const home = notebookHome();
-	if (!existsSync(home)) {
-		mkdirSync(home, { recursive: true });
-	}
-	writeFileSync(statePath(), `${JSON.stringify(state, null, 2)}\n`);
+	atomicWrite(statePath(), `${JSON.stringify(state, null, 2)}\n`);
 }

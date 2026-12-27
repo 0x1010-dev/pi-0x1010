@@ -31,9 +31,9 @@ export default function notebook(pi: ExtensionAPI): void {
 	registerMemorySearch(rt);
 	registerHandoffUpdate(rt);
 	registerMemoryDelete(rt);
-	if (rt.session.cfg.handoffCompaction) {
-		registerContextCompact(rt);
-	}
+	// Always registered; the tool itself rejects calls when handoffCompaction
+	// is off, so config changes take effect on the next session without /reload.
+	registerContextCompact(rt);
 
 	registerShowCommand(rt);
 	registerInitCommand(rt);

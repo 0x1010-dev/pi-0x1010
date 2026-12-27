@@ -265,6 +265,8 @@ test("refs, tags, tokens and previews have predictable semantics", () => {
 	});
 	assert.equal(searchEntries([s], "#c++").length, 1);
 	assert.ok(keywords("caches class").includes("cache"));
+	assert.ok(keywords("status").includes("status"), "us-final words are not stemmed");
+	assert.ok(keywords("basis").includes("basis"), "is-final words are not stemmed");
 	assert.ok(keywords("src/tui/spark.rs").includes("spark"));
 	assert.deepEqual(keywords("the and of"), []);
 	assert.equal(
@@ -429,4 +431,14 @@ test("a torn or missing ID counter self-heals from the file scan", () => {
 	assert.equal(readFileSync(join(s.dir, ".next-id"), "utf8").trim(), "4");
 	fs.rmSync(join(s.dir, ".next-id"));
 	assert.equal(saveEntry(s, "Fourth", "Four.").id, 4);
+});
+
+test("a stale allocation lock from a crashed process is stolen", () => {
+	const s = scope();
+	initScope(s);
+	fs.mkdirSync(join(s.dir, ".alloc.lock"));
+	const old = new Date(Date.now() - 60_000);
+	fs.utimesSync(join(s.dir, ".alloc.lock"), old, old);
+	assert.equal(saveEntry(s, "First", "One.").id, 1);
+	assert.equal(fs.existsSync(join(s.dir, ".alloc.lock")), false);
 });

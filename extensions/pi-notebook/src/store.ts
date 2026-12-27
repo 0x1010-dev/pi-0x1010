@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	statSync,
 	unlinkSync,
 	writeFileSync,
 	renameSync,
@@ -109,9 +110,11 @@ function renderFrontmatter(
 	return `${fields.length ? `---\n${stringify(Object.fromEntries(fields))}---\n\n` : ""}${body.trim()}\n`;
 }
 
+// All file writes go through atomicWrite (temp file + rename) so a crash or
+// concurrent reader never sees a torn file — index, AGENTS.md and .gitignore
+// updates included, not just memory entries.
 function writeFile(path: string, content: string): void {
-	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, content);
+	atomicWrite(path, content);
 }
 
 function stringList(value: unknown, field: string, path: string): string[] {
@@ -236,18 +239,57 @@ export function loadMemories(scope: Scope): MemoryCollection {
 	return { entries: entries.sort((a, b) => a.id - b.id), diagnostics, maxId };
 }
 
+function readCounter(scope: Scope): number | undefined {
+	if (!existsSync(join(scope.dir, ".next-id"))) return undefined;
+	const raw = Number(readFileSync(join(scope.dir, ".next-id"), "utf8").trim());
+	return Number.isSafeInteger(raw) && raw >= 1 ? raw : undefined;
+}
+
+/**
+ * Serialize ID allocation across processes with a lock directory (`mkdir` is
+ * atomic). Held only for the counter read-modify-write, never while writing
+ * the entry itself. A lock older than 30s is presumed abandoned (crashed
+ * allocator) and stolen; a fresh lock is waited on briefly.
+ */
+function withAllocationLock<T>(scope: Scope, fn: () => T): T {
+	const lock = join(scope.dir, ".alloc.lock");
+	mkdirSync(scope.dir, { recursive: true });
+	for (let attempt = 0; attempt < 200; attempt++) {
+		try {
+			mkdirSync(lock);
+			try {
+				return fn();
+			} finally {
+				rmSync(lock, { recursive: true, force: true });
+			}
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") throw error;
+			try {
+				if (Date.now() - statSync(lock).mtimeMs > 30_000) {
+					rmSync(lock, { recursive: true, force: true });
+					continue;
+				}
+			} catch {
+				// Lock vanished between attempts; retry immediately.
+				continue;
+			}
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+		}
+	}
+	throw new Error("Timed out waiting for another process to finish allocating a memory ID.");
+}
+
 function reserveId(scope: Scope, allocate = true, collection = loadMemories(scope)): number {
-	const path = join(scope.dir, ".next-id");
 	// A missing or torn counter self-heals from the file scan, which is the
 	// authoritative source of the highest existing ID.
-	const raw = existsSync(path) ? Number(readFileSync(path, "utf8").trim()) : NaN;
-	const next = Number.isSafeInteger(raw) && raw >= 1 ? raw : collection.maxId + 1;
-	const id = Math.max(next, collection.maxId + 1);
-	if (!Number.isSafeInteger(id + 1)) {
-		throw new Error("Memory ID counter exhausted.");
-	}
-	atomicWrite(path, `${allocate ? id + 1 : id}\n`);
-	return id;
+	return withAllocationLock(scope, () => {
+		const id = Math.max(readCounter(scope) ?? 0, collection.maxId + 1);
+		if (!Number.isSafeInteger(id + 1)) {
+			throw new Error("Memory ID counter exhausted.");
+		}
+		atomicWrite(join(scope.dir, ".next-id"), `${allocate ? id + 1 : id}\n`);
+		return id;
+	});
 }
 
 export function getEntry(
@@ -452,7 +494,13 @@ export function keywords(text: string): string[] {
 			(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
 				.filter((t) => t.length > 1 && !STOPWORDS.has(t))
 				.map((t) =>
-					t.length > 3 && t.endsWith("s") && !t.endsWith("ss") ? t.slice(0, -1) : t,
+					t.length > 3 &&
+					t.endsWith("s") &&
+					!t.endsWith("ss") &&
+					!t.endsWith("us") &&
+					!t.endsWith("is")
+						? t.slice(0, -1)
+						: t,
 				),
 		),
 	];
@@ -742,7 +790,7 @@ export function writeHandoff(scope: Scope, handoff: Handoff): void {
 	refreshIndex(scope);
 }
 
-function atomicWrite(path: string, content: string): void {
+export function atomicWrite(path: string, content: string): void {
 	mkdirSync(dirname(path), { recursive: true });
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {

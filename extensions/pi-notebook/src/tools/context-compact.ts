@@ -13,6 +13,11 @@ export function registerContextCompact(rt: Runtime): void {
 		parameters: Type.Object({}),
 		executionMode: "sequential",
 		async execute(_id, _p, _signal, _onUpdate, ctx) {
+			if (!rt.session.cfg.handoffCompaction) {
+				throw new Error(
+					"handoffCompaction is disabled in notebook settings; enable it to use context_compact.",
+				);
+			}
 			const { project, scope } = locate(ctx.cwd);
 			if (!project) {
 				throw new Error(

@@ -24,8 +24,24 @@ import { BarStateStore } from "./src/state.ts";
  * - Footer: cwd + `branch *dirty ↑ahead↓behind` left; `model · effort`
  *   right; both dimmed via theme.fg("dim") per part, like pi's original.
  */
+/** Resolve `/cbar` arguments: explicit on/off, or toggle (default). Unknown → undefined. */
+export function resolveCbarTarget(args: string, enabled: boolean): boolean | undefined {
+	switch (args.trim().toLowerCase()) {
+		case "on":
+			return true;
+		case "off":
+			return false;
+		case "":
+		case "toggle":
+			return !enabled;
+		default:
+			return undefined;
+	}
+}
+
 export default function (pi: ExtensionAPI) {
 	let cleanup: (() => void) | null = null;
+	let enabled = false;
 
 	pi.on("session_shutdown", () => {
 		cleanup?.();
@@ -120,22 +136,35 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	pi.on("session_start", (_event, ctx) => {
-		if (ctx.mode !== "tui") return;
+		if (ctx.mode !== "tui") {
+			// A non-TUI session cannot host the bar; drop any previous TUI's
+			// interval/handlers instead of leaking them.
+			cleanup?.();
+			cleanup = null;
+			enabled = false;
+			return;
+		}
 		cleanup?.();
 		cleanup = apply(ctx);
+		enabled = true;
 	});
 
 	pi.registerCommand("cbar", {
-		description: "Toggle the context bar (off/on)",
-		handler: async (_args, ctx) => {
-			const on = ctx.ui.getEditorComponent() === undefined;
-			if (on) {
+		description: "Show or hide the context bar: /cbar [on|off|toggle]",
+		handler: async (args, ctx) => {
+			const target = resolveCbarTarget(args, enabled);
+			if (target === undefined) {
+				ctx.ui.notify("Usage: /cbar [on|off|toggle]", "warning");
+				return;
+			}
+			if (target && !enabled) {
 				cleanup = apply(ctx);
-			} else {
+			} else if (!target && enabled) {
 				cleanup?.();
 				cleanup = null;
 			}
-			ctx.ui.notify(`pi-context-bar ${on ? "on" : "off"}`, "info");
+			enabled = target;
+			ctx.ui.notify(`pi-context-bar ${target ? "on" : "off"}`, "info");
 		},
 	});
 }

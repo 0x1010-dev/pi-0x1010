@@ -54,16 +54,21 @@ pi -e ./pi-0x1010/extensions/pi-notebook/index.ts
 |---|---|---|
 | [`pi-notebook`](extensions/pi-notebook/) | stable | Durable, file-based memory: rules in `AGENTS.md`, per-project handoff, searchable memories. Zero background model calls. |
 | [`pi-context-bar`](extensions/pi-context-bar/) | stable | Prompt-box bottom border as a live context progress bar + compact footer. |
+| [`pi-llama-think`](extensions/pi-llama-think/) | implemented | Separate `llama-think` provider giving real per-level `reasoning_effort` for llama.cpp models. |
+| [`qwen4-cjk-guard`](extensions/qwen4-cjk-guard/) | implemented | Bans CJK-range token ids via `logit_bias` to stop Qwen4-35B-A3B token leaks. |
 | [`psp-tmux`](extensions/psp-tmux/) | implemented | Bridges Pi's Program Status Protocol (OSC 7501) through tmux via DCS passthrough, so terminals like Termius get status + push notifications even when Pi runs inside tmux. Termius acceptance pending on-device verification. |
 
 ## Development
 
 ```bash
 npm install
+npm run check       # typecheck + tests + format:check (CI gate)
 npm run typecheck   # tsc --noEmit over the whole tree
 npm test            # tsx --test, all extensions' node:test suites
 npm run format      # prettier over the tree (check: npm run format:check)
 ```
+
+Releases: single package version, annotated tag `vX.Y.Z`, no npm publish — see [`docs/releasing.md`](docs/releasing.md).
 
 ## Notes for contributors
 

@@ -14,9 +14,16 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { formatReport, PspTmuxState, tmuxPassthrough } from "./src/state.ts";
 
-const APP = "pi";
+// Env knobs: PSP_TMUX=off disables entirely; PSP_TMUX_APP overrides the
+// `app` key (1-32 chars of [A-Za-z0-9_.+-], else falls back to "pi").
+const APP_PATTERN = /^[A-Za-z0-9_.+-]{1,32}$/;
+const APP = APP_PATTERN.test(process.env.PSP_TMUX_APP ?? "")
+	? (process.env.PSP_TMUX_APP as string)
+	: "pi";
 
 export default function pspTmux(pi: ExtensionAPI): void {
+	const toggle = (process.env.PSP_TMUX ?? "on").trim().toLowerCase();
+	if (["0", "off", "false", "no"].includes(toggle)) return;
 	if (!process.env.TMUX || !process.stdout.isTTY) return;
 
 	let sessionName: string | undefined;

@@ -2,7 +2,7 @@
  * CJK ban-list parsing.
  *
  * The ban list JSON is generated offline from the model's GGUF tokenizer (see
- * qwen4-cjk-ban-plan.md step 1). Header fields (source, vocabLength, generated,
+ * docs/qwen4-cjk-ban-plan.md step 1). Header fields (source, vocabLength, generated,
  * ...) are kept for regeneration tracking; `ids` is the payload.
  *
  * Encoding note: Qwen4 GGUFs store tokens in GPT-2 byte-level-BPE unicode form
@@ -32,11 +32,36 @@ export function parseBanList(json: string): BanList {
 		throw new Error("ban list has no ids");
 	}
 	const ids: number[] = [];
+	const seen = new Set<number>();
 	for (const id of raw.ids as unknown[]) {
 		if (typeof id !== "number" || !Number.isInteger(id) || id < 0) {
 			throw new Error(`ban list contains invalid token id: ${String(id)}`);
 		}
+		if (seen.has(id)) {
+			throw new Error(`ban list contains duplicate token id: ${id}`);
+		}
+		seen.add(id);
 		ids.push(id);
+	}
+	// A declared count that disagrees with the payload means a truncated or
+	// partially regenerated file; refuse to load a silently weaker ban.
+	if (raw.count !== undefined) {
+		if (typeof raw.count !== "number" || !Number.isInteger(raw.count) || raw.count < 1) {
+			throw new Error(`ban list has invalid count: ${String(raw.count)}`);
+		}
+		if (raw.count !== ids.length) {
+			throw new Error(
+				`ban list count ${raw.count} does not match ${ids.length} ids; regenerate the ban list`,
+			);
+		}
+	}
+	if (
+		raw.vocabLength !== undefined &&
+		(typeof raw.vocabLength !== "number" ||
+			!Number.isInteger(raw.vocabLength) ||
+			raw.vocabLength < 1)
+	) {
+		throw new Error(`ban list has invalid vocabLength: ${String(raw.vocabLength)}`);
 	}
 	const meta: BanListMeta = {};
 	if (typeof raw.source === "string") meta.source = raw.source;

@@ -1,4 +1,4 @@
-import { loadConfig } from "./config.ts";
+import { loadConfig, loadConfigWithWarning } from "./config.ts";
 import type { ManagedWriteSnapshot } from "./guard.ts";
 import { contextBand, COMMIT_RE, type ContextBand } from "./signals.ts";
 
@@ -21,6 +21,8 @@ export interface TurnInput {
 /** Everything that changes while a session runs. */
 export class Session {
 	cfg = loadConfig();
+	/** Set when settings.json could not be read/parsed; surfaced once at session start. */
+	configWarning: string | undefined;
 	/** Hidden note text waiting for the next user prompt. */
 	pendingNudge: string | undefined;
 	suppressNudgeOnce = false;
@@ -55,7 +57,9 @@ export class Session {
 
 	/** Start of a session: reload config and clear all per-session state. */
 	reset(): void {
-		this.cfg = loadConfig();
+		const loaded = loadConfigWithWarning();
+		this.cfg = loaded.config;
+		this.configWarning = loaded.warning;
 		this.sectionsFrozen = this.cfg.freezeSection;
 		this.invalidate();
 		this.recalled = new Map();

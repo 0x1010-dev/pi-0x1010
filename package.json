@@ -2,6 +2,11 @@
   "name": "pi-0x1010",
   "version": "0.8.0",
   "description": "Collection of Pi (pi coding agent) extensions, installable individually from one package.",
+  "homepage": "https://github.com/0x1010-dev/pi-0x1010",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0x1010-dev/pi-0x1010.git"
+  },
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -18,8 +23,20 @@
     "test": "tsx --test \"extensions/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"extensions/**/*.ts\"",
-    "format:check": "prettier --check \"extensions/**/*.ts\""
+    "format:check": "prettier --check \"extensions/**/*.ts\"",
+    "check": "npm run typecheck && npm test && npm run format:check",
+    "migrate": "tsx extensions/pi-notebook/scripts/migrate.ts"
   },
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "files": [
+    "extensions",
+    "docs",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "dependencies": {
     "yaml": "^2.8.1"
   },
