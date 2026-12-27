@@ -40,7 +40,8 @@ function expand(path: string, home: string): string {
 
 function inside(path: string, root: string): boolean {
 	const rel = relative(root, path);
-	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+	// `..foo` is a legitimate filename inside root; only `..` / `../` escapes.
+	return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 }
 
 function managedBlock(file: string): string | undefined {

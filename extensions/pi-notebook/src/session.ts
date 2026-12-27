@@ -146,8 +146,14 @@ export class Session {
 		);
 	}
 
+	/** A real commit (not a dry run) marks the session as having committed work. */
 	recordToolResult(toolName: string, command: unknown, isError: boolean): void {
-		if (toolName === "bash" && !isError && COMMIT_RE.test(String(command ?? ""))) {
+		if (
+			toolName === "bash" &&
+			!isError &&
+			COMMIT_RE.test(String(command ?? "")) &&
+			!/--dry-run\b/.test(String(command ?? ""))
+		) {
 			this.committed = true;
 		}
 	}

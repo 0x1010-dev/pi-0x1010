@@ -3,6 +3,16 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
+## v0.9.1 — 2026-12-27
+
+- **pi-notebook**: recall ranking extracted to `search.ts` (`store.ts`
+  898 → 679 lines); deduped `newestFirst`; removed trivial `counts` /
+  `entryPreview` wrappers.
+- **pi-notebook**: fix compaction race — `compactPending` now clears in
+  `onComplete` before resuming, so a stale flag cannot re-trigger
+  compaction; guard no longer fails open on `..foo` filenames; milestone
+  nudges ignore `git commit --dry-run`.
+
 ## v0.9.0 — 2026-12-27
 
 - **pi-notebook**: recall ranking is now BM25F (per-field TF saturation +

@@ -105,6 +105,14 @@ export function registerMemorySave(rt: Runtime): void {
 			let globalTarget = parsed
 				? parsed.global
 				: args.scope === "global" || (!project && args.scope !== "project");
+			// Without a project there is no project-only downgrade, so reject
+			// project-relative files up front. With a project, the user may
+			// downgrade in the confirmation dialog — checked again below.
+			if (globalTarget && !project && args.kind !== "rule" && args.files?.length) {
+				throw new Error(
+					"Related files are project-relative; omit files for global memories.",
+				);
+			}
 			const proposedGlobal = globalTarget;
 			if (parsed && args.scope && (args.scope === "global") !== parsed.global) {
 				throw new Error("scope conflicts with ref; omit scope when updating.");

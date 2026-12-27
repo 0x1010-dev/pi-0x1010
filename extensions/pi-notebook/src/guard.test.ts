@@ -24,6 +24,17 @@ test("allows notebook reading and browsing but routes model file writes through 
 	assert.equal(call("read", "/Code/pi-notebook/src/index.ts"), undefined);
 });
 
+test("a file named `..foo` inside the notebook root is still blocked", () => {
+	assert.deepEqual(
+		guardToolCall({
+			...base,
+			toolName: "write",
+			input: { path: `${home}/.pi/agent/pi-notebook/..foo` },
+		}),
+		BLOCK,
+	);
+});
+
 test("shell reading and browsing do not trigger notebook guard warnings", () => {
 	const bash = (command: string) =>
 		guardToolCall({ ...base, toolName: "bash", input: { command } });

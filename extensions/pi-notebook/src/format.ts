@@ -11,8 +11,6 @@ export function stalenessCheckerFor(cwd: string): StalenessChecker | undefined {
 	return root ? createStalenessChecker(root) : undefined;
 }
 
-export const entryPreview = preview;
-
 export const clip = (s: string, max: number): string =>
 	s.length > max ? `${s.slice(0, max)}…` : s;
 

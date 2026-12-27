@@ -5,11 +5,11 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { clip, entryPreview, metadataLines } from "./format.ts";
+import { clip, metadataLines } from "./format.ts";
 import { createStalenessChecker } from "./git.ts";
 import type { Project, Scope } from "./paths.ts";
-import { diagnosticText, type Entry, type Handoff, ref } from "./store.ts";
-import { ago, counts, STALE_MS, type StatusInfo } from "./ui.ts";
+import { diagnosticText, type Entry, type Handoff, newestFirst, preview, ref } from "./store.ts";
+import { ago, STALE_MS, type StatusInfo } from "./ui.ts";
 
 /** Scroll offset kept inside the content. */
 export function clampScroll(offset: number, total: number, height: number): number {
@@ -43,7 +43,7 @@ export interface StartupInput {
 /** Notice shown when a session starts in a project with a notebook. */
 export function startupSummary(input: StartupInput): string | undefined {
 	const { project, scope, handoff, entries, now = Date.now() } = input;
-	const active = counts(entries);
+	const active = entries.length;
 	if (!handoff?.goal && active === 0) {
 		return undefined;
 	}
@@ -128,8 +128,6 @@ function hang(prefix: string, body: string, width: number): string[] {
 	}
 	return wrapTextWithAnsi(body, width - pad).map((l, i) => (i ? " ".repeat(pad) : prefix) + l);
 }
-
-const newestFirst = (a: Entry, b: Entry) => b.date.localeCompare(a.date) || b.id - a.id;
 
 export class NotebookView {
 	private tab = 0;
@@ -324,7 +322,7 @@ export class NotebookView {
 					`${theme.fg("text", entry.title)}  ${theme.fg("dim", entry.date)}`,
 					width,
 				);
-				row.push(...hang("        ", theme.fg("muted", entryPreview(entry)), width));
+				row.push(...hang("        ", theme.fg("muted", preview(entry)), width));
 				row.push(...hang("        ", theme.fg("dim", `Path: ${entry.path}`), width));
 				for (const note of this.notes(entry)) {
 					row.push(...hang("        ", theme.fg("dim", note), width));
@@ -525,7 +523,7 @@ export class NotebookView {
 					theme.fg("text", entry.title),
 					width,
 				),
-				...hang("        ", theme.fg("muted", entryPreview(entry)), width),
+				...hang("        ", theme.fg("muted", preview(entry)), width),
 			);
 			for (const note of this.notes(entry)) {
 				lines.push(...hang("        ", theme.fg("dim", note), width));

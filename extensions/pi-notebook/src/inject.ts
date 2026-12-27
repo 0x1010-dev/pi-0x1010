@@ -4,6 +4,7 @@ import {
 	type Handoff,
 	type MemoryDiagnostic,
 	listAll,
+	newestFirst,
 	readManaged,
 	ref,
 } from "./store.ts";
@@ -147,8 +148,6 @@ export function buildSection(input: InjectInput): string {
 	};
 	const projectEntries = input.snapshot?.projectEntries ?? (scope ? listAll(scope) : []);
 	const globalEntries = input.snapshot?.globalEntries ?? listAll(global);
-	const newestFirst = (left: Entry, right: Entry) =>
-		right.date.localeCompare(left.date) || right.id - left.id;
 	const recentGlobalEntries = [...globalEntries].sort(newestFirst).slice(0, input.globalLimit);
 	const entries = [...projectEntries, ...recentGlobalEntries].sort(newestFirst);
 	let shown = 0;

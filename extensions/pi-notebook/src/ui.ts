@@ -29,13 +29,8 @@ export interface StatusInfo {
 	diagnostics?: MemoryDiagnostic[];
 }
 
-export function counts(entries: Entry[]): number {
-	return entries.length;
-}
-
 function summary(theme: Theme, entries: Entry[]): string {
-	const active = counts(entries);
-	return theme.fg("text", `${active} active`);
+	return theme.fg("text", `${entries.length} active`);
 }
 
 /** Footer status, e.g. `◆ NB · 8 active · handoff updated 2h ago` */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Entry, Handoff } from "./store.ts";
-import { counts, statusLine } from "./ui.ts";
+import { statusLine } from "./ui.ts";
 import {
 	clampScroll,
 	ensureVisible,
@@ -74,11 +74,6 @@ const base: ViewData = {
 	conventions: ["Use existing tests"],
 	injectedTokens: 42,
 };
-
-test("counts returns the number of active entries", () => {
-	assert.equal(counts(base.projectEntries), 1);
-	assert.equal(counts([]), 0);
-});
 
 test("startup summary shows handoff and active counts", () => {
 	const s = startupSummary({

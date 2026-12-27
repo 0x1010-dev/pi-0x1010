@@ -35,6 +35,12 @@ test("milestone nudges respect the cooldown", () => {
 	assert.equal(s.endTurn(idle), true);
 });
 
+test("dry-run commits do not count", () => {
+	const s = session();
+	s.recordToolResult("bash", "git commit --dry-run", false);
+	assert.equal(s.endTurn(idle), false);
+});
+
 test("failed commits do not count", () => {
 	const s = session();
 	s.recordToolResult("bash", "git commit -m x", true);

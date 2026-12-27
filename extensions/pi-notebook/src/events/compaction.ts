@@ -74,6 +74,9 @@ export function registerCompactionEvents({ pi, session }: Runtime): void {
 			ctx.compact({
 				// pi reports no usage until the next response, so estimate it from the compaction result.
 				onComplete: (result) => {
+					// Clear before resuming: onComplete may fire before the
+					// session_compact handler, and a stale flag would re-compact.
+					session.compactPending = false;
 					const window = ctx.getContextUsage()?.contextWindow ?? ctx.model?.contextWindow;
 					const after = result.estimatedTokensAfter;
 					resume(ctx, window && after !== undefined ? (after / window) * 100 : undefined);
