@@ -3,6 +3,14 @@
 All notable changes to pi-0x1010. Format: one section per release, newest
 first. Release process: [`docs/releasing.md`](./docs/releasing.md).
 
+## v0.12.2 — 2027-01-01
+
+- **pi-notebook**: `context_compact` terminates the run (`terminate: true`)
+  so compaction actually runs on `agent_settled`; re-calls while pending are
+  idempotent, context reminders stop while pending, and a new user prompt
+  cancels a stale schedule. Previously the model looped on `handoff_update` /
+  `context_compact` and compaction never fired.
+
 ## v0.11.1 — 2026-12-27
 
 - **pi-notebook**: guard resolves symlinks (nearest existing ancestor) before

@@ -7,13 +7,17 @@ export function registerTurnEvents({ pi, session, refreshStatus }: Runtime): voi
 	pi.on("turn_end", async (event, ctx) => {
 		const percent = ctx.getContextUsage()?.percent ?? 0;
 		const milestone = session.endTurn({ contextPercent: percent });
-		const band = session.crossBand(percent);
 		const { scope, global } = locate(ctx.cwd);
 		refreshStatus(ctx);
 		const { cfg } = session;
-		if (!cfg.nudgeModel) {
+		if (!cfg.nudgeModel || session.compactPending) {
+			// Already scheduled to compact on settle: no new band/milestone
+			// instructions — they only keep the run (and the loop) alive.
+			// Skip crossBand too, so the band is still fresh if the run
+			// continues after a user prompt cancels the schedule.
 			return;
 		}
+		const band = session.crossBand(percent);
 		// A handoff is usable outside projects too: the global handoff.
 		const handoff = !!scope || !!readHandoff(global);
 		const notes: string[] = [];

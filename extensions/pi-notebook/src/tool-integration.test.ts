@@ -42,7 +42,10 @@ function harness() {
 	initScope(projectScope({ root: cwd, name: "test" }, "repo"));
 	const tools = new Map<
 		string,
-		(args: Record<string, unknown>, ctx: ExtensionToolContext) => Promise<{ content: unknown }>
+		(
+			args: Record<string, unknown>,
+			ctx: ExtensionToolContext,
+		) => Promise<{ content: unknown; terminate?: boolean }>
 	>();
 	const pi = partialMock<ExtensionAPI>({
 		registerTool(tool) {
@@ -177,6 +180,17 @@ test("context_compact requires a recent handoff from this session", async () => 
 	});
 	const scheduled = await h.call("context_compact", {});
 	assert.match(JSON.stringify(scheduled.content), /Compaction scheduled/);
+	assert.equal(scheduled.terminate, true);
+	assert.equal(h.session.compactPending, true);
+	// A re-call while pending (e.g. a mixed batch did not terminate) must stay
+	// idempotent even after the handoff ages past the staleness window, so the
+	// model never loops back through handoff_update.
+	for (let i = 0; i <= h.session.cfg.handoffStaleTurns; i++) {
+		h.session.endTurn({ contextPercent: 0 });
+	}
+	const again = await h.call("context_compact", {});
+	assert.match(JSON.stringify(again.content), /already scheduled/);
+	assert.equal(again.terminate, true);
 	assert.equal(h.session.compactPending, true);
 	h.session.compactPending = false;
 	for (let i = 0; i <= h.session.cfg.handoffStaleTurns; i++) {

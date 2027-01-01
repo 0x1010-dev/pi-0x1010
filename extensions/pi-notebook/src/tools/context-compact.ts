@@ -8,12 +8,25 @@ export function registerContextCompact(rt: Runtime): void {
 		name: "context_compact",
 		label: "Notebook",
 		description:
-			"Compact the conversation once the handoff is current — the project handoff inside a project with a notebook, the global handoff outside projects. The handoff replaces earlier context, so update it first with handoff_update. Before compacting, also reconcile any todo list: mark finished work completed (or clear the list if all done) — todo state persists across compaction while conversation context does not, so a stale in_progress list would outlive the work it tracked. Compaction runs after this response ends; work resumes from the handoff. Never store session progress in the global notebook.",
+			"Compact the conversation once the handoff is current — the project handoff inside a project with a notebook, the global handoff outside projects. The handoff replaces earlier context, so update it first with handoff_update. Before compacting, also reconcile any todo list: mark finished work completed (or clear the list if all done) — todo state persists across compaction while conversation context does not, so a stale in_progress list would outlive the work it tracked. Call it alone, as the only tool in the response: it terminates the run, so compaction runs when the run settles and work resumes from the handoff. Never store session progress in the global notebook.",
 		promptSnippet:
-			"context_compact: after updating the handoff (project or global) and reconciling the todo list (mark done work completed or clear it)",
+			"context_compact: alone, after updating the handoff (project or global) and reconciling the todo list (mark done work completed or clear it) — ends the run so compaction runs on settle",
 		parameters: Type.Object({}),
 		executionMode: "sequential",
 		async execute(_id, _p, _signal, _onUpdate, ctx) {
+			// Already scheduled (e.g. a mixed batch did not terminate): do not
+			// re-validate — freshness/usage checks would throw after a few
+			// turns and send the model back to update the handoff instead of
+			// letting the run settle. Just terminate again.
+			if (rt.session.compactPending) {
+				return {
+					content: text(
+						"Compaction already scheduled. This result ends the run; compaction runs when it settles.",
+					),
+					details: {},
+					terminate: true,
+				};
+			}
 			if (!rt.session.cfg.handoffCompaction) {
 				throw new Error(
 					"handoffCompaction is disabled in notebook settings; enable it to use context_compact.",
@@ -48,9 +61,14 @@ export function registerContextCompact(rt: Runtime): void {
 			rt.session.compactPending = true;
 			return {
 				content: text(
-					"Compaction scheduled. End your response now; work resumes from the handoff.",
+					"Compaction scheduled. This result ends the run — make no further tool calls; compaction runs when the run settles and work resumes from the handoff.",
 				),
 				details: {},
+				// Without this the model gets a follow-up turn after the tool
+				// result, keeps calling tools, and agent_settled (which runs
+				// ctx.compact) never fires. Only takes effect when every tool
+				// in the batch terminates, hence "call it alone".
+				terminate: true,
 			};
 		},
 		renderCall(_args, theme) {

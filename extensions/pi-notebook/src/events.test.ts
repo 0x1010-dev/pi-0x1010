@@ -281,6 +281,27 @@ test("each request past the compaction band carries only a bare usage line", asy
 	assert.equal(messages.length, 1);
 });
 
+test("context and turn_end reminders stop while a compaction is pending", async () => {
+	const h = harness();
+	h.session.compactPending = true;
+	h.setUsage(90);
+	assert.equal(await h.emit("context", { messages: [] }), undefined);
+	assert.equal(await h.emit("turn_end", midRun), undefined);
+	h.session.compactPending = false;
+	assert.match((await h.emit("context", { messages: [] })).messages[0].content, /90% full/);
+	assert.match((await h.emit("turn_end", midRun)).entries[0].content, /Compaction is near/);
+});
+
+test("a new user prompt cancels a pending compaction; other runs do not", async () => {
+	const h = harness();
+	h.session.compactPending = true;
+	const custom = { ...promptEvent(), messageType: "custom" };
+	await h.emit("before_agent_start", custom);
+	assert.equal(h.session.compactPending, true);
+	await h.emit("before_agent_start", promptEvent());
+	assert.equal(h.session.compactPending, false);
+});
+
 test("the usage line is skipped without usage or with nudges off", async () => {
 	const h = harness();
 	const messages = [{ role: "user", content: "hi" }];

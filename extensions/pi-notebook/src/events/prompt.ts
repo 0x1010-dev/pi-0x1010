@@ -114,6 +114,11 @@ export function registerPromptEvents({ pi, session }: Runtime): void {
 			syncContextFile(promptOptions.contextFiles, file);
 		}
 
+		if (event.messageType === "user") {
+			// A new human prompt redirects the run; a compaction scheduled
+			// for the previous run must not fire after unrelated work.
+			session.compactPending = false;
+		}
 		const suppress = session.suppressNudgeOnce;
 		session.suppressNudgeOnce = false;
 		const queued = session.pendingNudge;
